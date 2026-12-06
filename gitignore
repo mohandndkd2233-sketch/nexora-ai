@@ -1,1 +1,34 @@
+Dependencies
 
+node_modules/
+
+Environment variables and secrets
+
+.env
+.env.*
+!.env.example
+
+Local editor settings
+
+.vscode/
+.idea/
+
+Operating system files
+
+.DS_Store
+Thumbs.db
+
+Logs and temporary files
+
+*.log
+*.tmp
+
+Build output
+
+dist/
+build/
+
+Local backup files
+
+*.backup
+*.bak
