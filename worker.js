@@ -23,10 +23,10 @@ export default {
       return json({ error: "Method not allowed" }, 405);
     }
 
-    if (!env.GEMINI_API_KEY) {
+    if (!env.AI) {
       return json({
-        error: "AI service is not configured",
-        stage: "API_KEY"
+        error: "Workers AI binding is not configured",
+        stage: "AI_BINDING"
       }, 503);
     }
 
@@ -51,11 +51,11 @@ export default {
         }, 400);
       }
 
-      const prompt = `
+      const systemPrompt = `
 أنت محرك استخراج طلبات تجارية لمتاجر مصرية.
-استخرج البيانات من رسالة العميل دون اختراع أي معلومة.
+مهمتك استخراج البيانات فقط دون اختراع أي معلومة.
 
-أعد JSON فقط بهذا الشكل:
+أعد JSON صالحًا فقط بهذا الشكل:
 {
   "customerName": "",
   "phones": [],
@@ -75,7 +75,7 @@ export default {
   "warnings": []
 }
 
-قواعد:
+القواعد:
 - استخرج كل المنتجات دون دمجها.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - لا تخترع الكمية أو السعر.
@@ -83,78 +83,46 @@ export default {
 - لا تحسب الإجمالي؛ سيحسبه النظام لاحقًا.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
 - لا تخمّن المحافظة من العنوان إذا لم تكن واضحة.
-
-رسالة العميل:
-${message}
+- لا تضف تاريخًا أو رقم طلب من عندك.
+- لا تكتب أي شرح خارج JSON.
 `;
-            let response;
 
-      try {
-        response = await fetch(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      let result;
+            try {
+        result = await env.AI.run(
+          "@cf/ibm-granite/granite-4.0-h-micro",
           {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": env.GEMINI_API_KEY
-            },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [{ text: prompt }]
-                }
-              ],
-              generationConfig: {
-                temperature: 0.1,
-                responseMimeType: "application/json"
+            messages: [
+              {
+                role: "system",
+                content: systemPrompt
+              },
+              {
+                role: "user",
+                content: message
               }
-            })
+            ],
+            temperature: 0.1,
+            max_tokens: 1500,
+            response_format: {
+              type: "json_object"
+            }
           }
         );
       } catch (error) {
         return json({
-          error: "Could not connect to Gemini",
-          stage: "NETWORK",
+          error: "Could not connect to Workers AI",
+          stage: "AI_REQUEST",
           details: String(error.message || error)
         }, 502);
       }
 
-      if (!response.ok) {
-        const providerError = await response.text();
-
-        return json({
-          error: "Gemini rejected the request",
-          stage: "GEMINI_API",
-          providerStatus: response.status,
-          details: providerError.slice(0, 1200)
-        }, 502);
-      }
-
-      let result;
-
-      try {
-        result = await response.json();
-      } catch (error) {
-        return json({
-          error: "Gemini returned an invalid response",
-          stage: "GEMINI_RESPONSE",
-          details: String(error.message || error)
-        }, 502);
-      }
-
-      const output =
-        result.candidates?.[0]?.content?.parts
-          ?.map(part => part.text || "")
-          .join("")
-          .trim();
+      const output = String(result?.response || "").trim();
 
       if (!output) {
         return json({
-          error: "Gemini returned no analysis text",
-          stage: "EMPTY_RESPONSE",
-          finishReason: result.candidates?.[0]?.finishReason || null,
-          promptFeedback: result.promptFeedback || null
+          error: "Granite returned an empty response",
+          stage: "EMPTY_RESPONSE"
         }, 502);
       }
 
@@ -164,10 +132,22 @@ ${message}
         order = JSON.parse(output);
       } catch (error) {
         return json({
-          error: "Gemini response is not valid JSON",
+          error: "Granite response is not valid JSON",
           stage: "JSON_PARSE",
           details: String(error.message || error),
           responsePreview: output.slice(0, 500)
+        }, 502);
+      }
+
+      if (
+        !order ||
+        typeof order !== "object" ||
+        Array.isArray(order) ||
+        !Array.isArray(order.products)
+      ) {
+        return json({
+          error: "Invalid order structure",
+          stage: "ORDER_VALIDATION"
         }, 502);
       }
 
