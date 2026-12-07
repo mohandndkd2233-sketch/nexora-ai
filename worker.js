@@ -1,3 +1,235 @@
+// =====================================
+// NEXORA AI ENGINE
+// NX-AI - MULTI ORDERS SUPPORT
+// =====================================
+
+// استخراج كائنات JSON من رد النموذج
+function parseModelOrders(output) {
+  const cleaned = output
+    .replace(/```json\s*/gi, "")
+    .replace(/```/g, "")
+    .trim();
+
+  let parsed;
+
+  // المحاولة الأولى: JSON كامل
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (error) {
+    // المحاولة الثانية: كائنات JSON متتابعة
+    const objects = [];
+    let start = -1;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const char = cleaned[i];
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (char === "\\") {
+          escaped = true;
+        } else if (char === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (char === '"') {
+        inString = true;
+        continue;
+      }
+
+      if (char === "{") {
+        if (depth === 0) start = i;
+        depth++;
+      } else if (char === "}") {
+        depth--;
+
+        if (depth === 0 && start !== -1) {
+          const chunk = cleaned.slice(start, i + 1);
+
+          try {
+            objects.push(JSON.parse(chunk));
+          } catch (parseError) {
+            throw new Error("Invalid JSON object in model response");
+          }
+
+          start = -1;
+        }
+      }
+    }
+
+    if (depth !== 0 || objects.length === 0) {
+      throw new Error("Could not extract valid JSON orders");
+    }
+
+    parsed = objects;
+  }
+
+  // توحيد الرد إلى قائمة
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+
+  if (parsed && Array.isArray(parsed.orders)) {
+    return parsed.orders;
+  }
+
+  if (parsed && typeof parsed === "object") {
+    return [parsed];
+  }
+
+  throw new Error("Invalid orders response structure");
+}
+
+
+// مراجعة بيانات كل طلب
+function normalizeOrder(order) {
+  if (!order || typeof order !== "object" || Array.isArray(order)) {
+    throw new Error("Invalid order object");
+  }
+
+  const normalized = {
+    customerName:
+      typeof order.customerName === "string"
+        ? order.customerName.trim()
+        : "",
+
+    phones: Array.isArray(order.phones)
+      ? order.phones
+          .filter(phone => phone !== null && phone !== undefined)
+          .map(phone => String(phone).trim())
+          .filter(Boolean)
+      : [],
+
+    governorate:
+      typeof order.governorate === "string"
+        ? order.governorate.trim()
+        : "",
+
+    address:
+      typeof order.address === "string"
+        ? order.address.trim()
+        : "",
+
+    products: Array.isArray(order.products)
+      ? order.products.map(product => ({
+          name: typeof product?.name === "string"
+            ? product.name.trim()
+            : "",
+
+          quantity:
+            product?.quantity !== null &&
+            product?.quantity !== undefined &&
+            product?.quantity !== "" &&
+            Number.isFinite(Number(product.quantity))
+              ? Number(product.quantity)
+              : null,
+
+          unitPrice:
+            product?.unitPrice !== null &&
+            product?.unitPrice !== undefined &&
+            product?.unitPrice !== "" &&
+            Number.isFinite(Number(product.unitPrice))
+              ? Number(product.unitPrice)
+              : null
+        }))
+      : [],
+
+    shipping: null,
+    discount: null,
+
+    note: typeof order.note === "string"
+      ? order.note.trim()
+      : "",
+
+    missingFields: Array.isArray(order.missingFields)
+      ? order.missingFields
+      : [],
+
+    warnings: Array.isArray(order.warnings)
+      ? order.warnings
+      : []
+  };
+
+  // مراجعة الشحن والخصم
+  if (
+    order.shipping !== null &&
+    order.shipping !== undefined &&
+    order.shipping !== ""
+  ) {
+    const value = Number(order.shipping);
+    if (Number.isFinite(value) && value >= 0) {
+      normalized.shipping = value;
+    }
+  }
+
+  if (
+    order.discount !== null &&
+    order.discount !== undefined &&
+    order.discount !== ""
+  ) {
+    const value = Number(order.discount);
+    if (Number.isFinite(value) && value >= 0) {
+      normalized.discount = value;
+    }
+  }
+
+  // اكتشاف النواقص
+  const missing = [];
+
+  if (!normalized.customerName) {
+    missing.push("customerName");
+  }
+
+  if (normalized.phones.length === 0) {
+    missing.push("phones");
+  }
+
+  if (!normalized.governorate) {
+    missing.push("governorate");
+  }
+
+  if (!normalized.address) {
+    missing.push("address");
+  }
+
+  if (normalized.products.length === 0) {
+    missing.push("products");
+  }
+
+  normalized.products.forEach((product, index) => {
+    if (!product.name) {
+      missing.push(`products[${index}].name`);
+    }
+
+    if (
+      product.quantity === null ||
+      product.quantity <= 0
+    ) {
+      missing.push(`products[${index}].quantity`);
+    }
+
+    if (
+      product.unitPrice === null ||
+      product.unitPrice < 0
+    ) {
+      missing.push(`products[${index}].unitPrice`);
+    }
+  });
+
+  normalized.missingFields = [
+    ...new Set([
+      ...normalized.missingFields,
+      ...missing
+    ])
+  ];
+
+  return normalized;
+    }
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -20,7 +252,9 @@ export default {
     }
 
     if (request.method !== "POST") {
-      return json({ error: "Method not allowed" }, 405);
+      return json({
+        error: "Method not allowed"
+      }, 405);
     }
 
     if (!env.AI) {
@@ -31,33 +265,24 @@ export default {
     }
 
     try {
+      // قراءة الرسالة
       let body;
-      let rawBody = "";
+      const rawBody = await request.text();
+
+      if (!rawBody.trim()) {
+        return json({
+          error: "Request body is empty",
+          stage: "REQUEST_BODY"
+        }, 400);
+      }
 
       try {
-        rawBody = await request.text();
-
-        if (!rawBody.trim()) {
-          return json({
-            error: "Request body is empty",
-            stage: "REQUEST_BODY"
-          }, 400);
-        }
-
-        try {
-          body = JSON.parse(rawBody);
-        } catch (error) {
-          return json({
-            error: "Request body is not valid JSON",
-            stage: "REQUEST_BODY",
-            receivedBody: rawBody.slice(0, 500),
-            details: String(error.message || error)
-          }, 400);
-        }
+        body = JSON.parse(rawBody);
       } catch (error) {
         return json({
-          error: "Could not read request body",
-          stage: "REQUEST_BODY_READ",
+          error: "Request body is not valid JSON",
+          stage: "REQUEST_BODY",
+          receivedBody: rawBody.slice(0, 500),
           details: String(error.message || error)
         }, 400);
       }
@@ -71,46 +296,57 @@ export default {
         }, 400);
       }
 
+      // تعليمات استخراج الطلبات
       const systemPrompt = `
 أنت محرك استخراج طلبات تجارية لمتاجر مصرية.
 
-استخرج البيانات فقط دون اختراع أي معلومة.
+قد تحتوي الرسالة على طلب واحد أو عدة طلبات لعملاء مختلفين.
 
 أعد JSON صالحًا فقط بهذا الشكل:
 
 {
-  "customerName": "",
-  "phones": [],
-  "governorate": "",
-  "address": "",
-  "products": [
+  "orders": [
     {
-      "name": "",
-      "quantity": null,
-      "unitPrice": null
+      "customerName": "",
+      "phones": [],
+      "governorate": "",
+      "address": "",
+      "products": [
+        {
+          "name": "",
+          "quantity": null,
+          "unitPrice": null
+        }
+      ],
+      "shipping": null,
+      "discount": null,
+      "note": "",
+      "missingFields": [],
+      "warnings": []
     }
-  ],
-  "shipping": null,
-  "discount": null,
-  "note": "",
-  "missingFields": [],
-  "warnings": []
+  ]
 }
 
 القواعد:
 
-- استخرج كل المنتجات دون دمجها.
+- ضع كل طلب مستقل داخل orders.
+- لا تدمج طلبات عملاء مختلفين.
+- إذا كانت الرسالة تحتوي طلبًا واحدًا، ضع طلبًا واحدًا داخل القائمة.
+- اجمع منتجات العميل الواحد داخل طلبه فقط.
+- استخرج كل أرقام الهواتف المرتبطة بكل طلب.
+- لا تخلط بيانات عميل مع عميل آخر.
+- لا تخترع أي معلومة.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - لا تخترع الكمية أو السعر.
 - استخدم null عند عدم معرفة رقم.
 - لا تحسب الإجمالي.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
 - لا تخمّن المحافظة من العنوان.
-- لا تضف بيانات غير موجودة.
-- اذكر الحقول الناقصة في missingFields.
+- أضف الحقول الناقصة إلى missingFields.
 - لا تكتب أي شرح خارج JSON.
 `;
 
+      // الاتصال بـ Granite
       let result;
 
       try {
@@ -128,7 +364,7 @@ export default {
               }
             ],
             temperature: 0.1,
-            max_tokens: 1500
+            max_tokens: 2500
           }
         );
       } catch (error) {
@@ -139,6 +375,7 @@ export default {
         }, 502);
       }
 
+      // قراءة رد النموذج
       let output = "";
 
       if (typeof result === "string") {
@@ -158,173 +395,56 @@ export default {
       if (!output) {
         return json({
           error: "Granite returned an empty response",
-          stage: "EMPTY_RESPONSE",
-          resultPreview: JSON.stringify(result ?? null).slice(0, 1000)
+          stage: "EMPTY_RESPONSE"
         }, 502);
       }
 
-      let order;
+      // استخراج الطلبات
+      let extractedOrders;
 
       try {
-        const cleanedOutput = output
-          .replace(/^```json\s*/i, "")
-          .replace(/^```\s*/, "")
-          .replace(/\s*```$/, "")
-          .trim();
-
-        order = JSON.parse(cleanedOutput);
+        extractedOrders = parseModelOrders(output);
       } catch (error) {
         return json({
-          error: "Granite response is not valid JSON",
+          error: "Granite response could not be parsed",
           stage: "JSON_PARSE",
           details: String(error.message || error),
-          responsePreview: output.slice(0, 1000)
+          responsePreview: output.slice(0, 2000)
         }, 502);
       }
 
-      if (
-        !order ||
-        typeof order !== "object" ||
-        Array.isArray(order) ||
-        !Array.isArray(order.products)
-      ) {
+      if (extractedOrders.length === 0) {
         return json({
-          error: "Invalid order structure",
-          stage: "ORDER_VALIDATION"
+          error: "No orders found",
+          stage: "NO_ORDERS"
         }, 502);
       }
-            // توحيد أنواع البيانات
-      order.customerName =
-        typeof order.customerName === "string"
-          ? order.customerName.trim()
-          : "";
 
-      order.phones = Array.isArray(order.phones)
-        ? order.phones
-            .filter(phone => phone !== null && phone !== undefined)
-            .map(phone => String(phone).trim())
-            .filter(Boolean)
-        : [];
+      // مراجعة كل طلب بشكل مستقل
+      let orders;
 
-      order.governorate =
-        typeof order.governorate === "string"
-          ? order.governorate.trim()
-          : "";
-
-      order.address =
-        typeof order.address === "string"
-          ? order.address.trim()
-          : "";
-
-      order.products = order.products.map(product => ({
-        name: typeof product?.name === "string"
-          ? product.name.trim()
-          : "",
-        quantity: Number.isFinite(Number(product?.quantity)) &&
-          product?.quantity !== null &&
-          product?.quantity !== ""
-            ? Number(product.quantity)
-            : null,
-        unitPrice: Number.isFinite(Number(product?.unitPrice)) &&
-          product?.unitPrice !== null &&
-          product?.unitPrice !== ""
-            ? Number(product.unitPrice)
-            : null
-      }));
-
-      // مراجعة النواقص بصورة مستقلة عن Granite
-      const missingFields = [];
-
-      if (!order.customerName) {
-        missingFields.push("customerName");
+      try {
+        orders = extractedOrders.map(order =>
+          normalizeOrder(order)
+        );
+      } catch (error) {
+        return json({
+          error: "Order validation failed",
+          stage: "ORDER_VALIDATION",
+          details: String(error.message || error)
+        }, 502);
       }
 
-      if (order.phones.length === 0) {
-        missingFields.push("phones");
-      }
-
-      if (!order.governorate) {
-        missingFields.push("governorate");
-      }
-
-      if (!order.address) {
-        missingFields.push("address");
-      }
-
-      if (order.products.length === 0) {
-        missingFields.push("products");
-      }
-
-      order.products.forEach((product, index) => {
-        if (!product.name) {
-          missingFields.push(`products[${index}].name`);
-        }
-
-        if (
-          product.quantity === null ||
-          product.quantity <= 0
-        ) {
-          missingFields.push(`products[${index}].quantity`);
-        }
-
-        if (
-          product.unitPrice === null ||
-          product.unitPrice < 0
-        ) {
-          missingFields.push(`products[${index}].unitPrice`);
-        }
-      });
-
-      if (
-        order.shipping === null ||
-        order.shipping === undefined ||
-        order.shipping === ""
-      ) {
-        order.shipping = null;
-      } else {
-        const shipping = Number(order.shipping);
-        order.shipping = Number.isFinite(shipping) && shipping >= 0
-          ? shipping
-          : null;
-      }
-
-      if (
-        order.discount === null ||
-        order.discount === undefined ||
-        order.discount === ""
-      ) {
-        order.discount = null;
-      } else {
-        const discount = Number(order.discount);
-        order.discount = Number.isFinite(discount) && discount >= 0
-          ? discount
-          : null;
-      }
-
-      // دمج النواقص المكتشفة مع نواقص النموذج
-      const modelMissingFields = Array.isArray(order.missingFields)
-        ? order.missingFields
-        : [];
-
-      order.missingFields = [
-        ...new Set([
-          ...modelMissingFields,
-          ...missingFields
-        ])
-      ];
-
-      order.warnings = Array.isArray(order.warnings)
-        ? order.warnings
-        : [];
-
+      // النتيجة النهائية
       return json({
         success: true,
-        order
+        ordersCount: orders.length,
+        orders
       });
 
     } catch (error) {
       return json({
-        error: "Unable to analyze the order",
+        error: "Unable to analyze the message",
         stage: "WORKER",
         details: String(error.message || error)
       }, 500);
