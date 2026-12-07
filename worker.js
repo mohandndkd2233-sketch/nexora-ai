@@ -116,25 +116,50 @@ export default {
         }, 502);
       }
 
-      const output = String(result?.response || "").trim();
+      let output = "";
+
+      if (typeof result === "string") {
+        output = result.trim();
+      } else {
+        const content =
+          result?.response ??
+          result?.choices?.[0]?.message?.content ??
+          result?.choices?.[0]?.text ??
+          "";
+
+        output = typeof content === "string"
+          ? content.trim()
+          : "";
+      }
 
       if (!output) {
         return json({
           error: "Granite returned an empty response",
-          stage: "EMPTY_RESPONSE"
+          stage: "EMPTY_RESPONSE",
+          resultType: typeof result,
+          resultKeys: result && typeof result === "object"
+            ? Object.keys(result)
+            : [],
+          resultPreview: JSON.stringify(result ?? null).slice(0, 1000)
         }, 502);
       }
 
       let order;
 
       try {
-        order = JSON.parse(output);
+        const cleanedOutput = output
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/, "")
+          .replace(/\s*```$/, "")
+          .trim();
+
+        order = JSON.parse(cleanedOutput);
       } catch (error) {
         return json({
           error: "Granite response is not valid JSON",
           stage: "JSON_PARSE",
           details: String(error.message || error),
-          responsePreview: output.slice(0, 500)
+          responsePreview: output.slice(0, 1000)
         }, 502);
       }
 
