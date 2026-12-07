@@ -1,3 +1,4 @@
+
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -88,7 +89,8 @@ export default {
 `;
 
       let result;
-            try {
+
+      try {
         result = await env.AI.run(
           "@cf/ibm-granite/granite-4.0-h-micro",
           {
@@ -103,9 +105,7 @@ export default {
               }
             ],
             temperature: 0.1,
-            max_tokens: 1500,
-            
-            }
+            max_tokens: 1500
           }
         );
       } catch (error) {
