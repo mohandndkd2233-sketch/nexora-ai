@@ -20,9 +20,7 @@ export default {
     }
 
     if (request.method !== "POST") {
-      return json({
-        error: "Method not allowed"
-      }, 405);
+      return json({ error: "Method not allowed" }, 405);
     }
 
     if (!env.AI) {
@@ -36,31 +34,26 @@ export default {
       let body;
       let rawBody = "";
 
-      // قراءة محتوى الطلب وفحص JSON
       try {
         rawBody = await request.text();
 
         if (!rawBody.trim()) {
           return json({
             error: "Request body is empty",
-            stage: "REQUEST_BODY",
-            contentType: request.headers.get("content-type")
+            stage: "REQUEST_BODY"
           }, 400);
         }
 
         try {
           body = JSON.parse(rawBody);
-        } catch (parseError) {
+        } catch (error) {
           return json({
             error: "Request body is not valid JSON",
             stage: "REQUEST_BODY",
             receivedBody: rawBody.slice(0, 500),
-            bodyLength: rawBody.length,
-            contentType: request.headers.get("content-type"),
-            details: String(parseError.message || parseError)
+            details: String(error.message || error)
           }, 400);
         }
-
       } catch (error) {
         return json({
           error: "Could not read request body",
@@ -80,7 +73,8 @@ export default {
 
       const systemPrompt = `
 أنت محرك استخراج طلبات تجارية لمتاجر مصرية.
-مهمتك استخراج البيانات فقط دون اختراع أي معلومة.
+
+استخرج البيانات فقط دون اختراع أي معلومة.
 
 أعد JSON صالحًا فقط بهذا الشكل:
 
@@ -109,13 +103,14 @@ export default {
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - لا تخترع الكمية أو السعر.
 - استخدم null عند عدم معرفة رقم.
-- لا تحسب الإجمالي؛ سيحسبه النظام لاحقًا.
+- لا تحسب الإجمالي.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
-- لا تخمّن المحافظة من العنوان إذا لم تكن واضحة.
-- لا تضف تاريخًا أو رقم طلب من عندك.
+- لا تخمّن المحافظة من العنوان.
+- لا تضف بيانات غير موجودة.
+- اذكر الحقول الناقصة في missingFields.
 - لا تكتب أي شرح خارج JSON.
 `;
-            // الاتصال بنموذج Granite
+
       let result;
 
       try {
@@ -136,7 +131,6 @@ export default {
             max_tokens: 1500
           }
         );
-
       } catch (error) {
         return json({
           error: "Could not connect to Workers AI",
@@ -145,12 +139,10 @@ export default {
         }, 502);
       }
 
-      // استخراج رد النموذج
       let output = "";
 
       if (typeof result === "string") {
         output = result.trim();
-
       } else {
         const content =
           result?.response ??
@@ -167,15 +159,10 @@ export default {
         return json({
           error: "Granite returned an empty response",
           stage: "EMPTY_RESPONSE",
-          resultType: typeof result,
-          resultKeys: result && typeof result === "object"
-            ? Object.keys(result)
-            : [],
           resultPreview: JSON.stringify(result ?? null).slice(0, 1000)
         }, 502);
       }
 
-      // تنظيف الرد وتحويله إلى JSON
       let order;
 
       try {
@@ -186,7 +173,6 @@ export default {
           .trim();
 
         order = JSON.parse(cleanedOutput);
-
       } catch (error) {
         return json({
           error: "Granite response is not valid JSON",
@@ -196,7 +182,6 @@ export default {
         }, 502);
       }
 
-      // التحقق من بنية الطلب
       if (
         !order ||
         typeof order !== "object" ||
@@ -208,6 +193,129 @@ export default {
           stage: "ORDER_VALIDATION"
         }, 502);
       }
+            // توحيد أنواع البيانات
+      order.customerName =
+        typeof order.customerName === "string"
+          ? order.customerName.trim()
+          : "";
+
+      order.phones = Array.isArray(order.phones)
+        ? order.phones
+            .filter(phone => phone !== null && phone !== undefined)
+            .map(phone => String(phone).trim())
+            .filter(Boolean)
+        : [];
+
+      order.governorate =
+        typeof order.governorate === "string"
+          ? order.governorate.trim()
+          : "";
+
+      order.address =
+        typeof order.address === "string"
+          ? order.address.trim()
+          : "";
+
+      order.products = order.products.map(product => ({
+        name: typeof product?.name === "string"
+          ? product.name.trim()
+          : "",
+        quantity: Number.isFinite(Number(product?.quantity)) &&
+          product?.quantity !== null &&
+          product?.quantity !== ""
+            ? Number(product.quantity)
+            : null,
+        unitPrice: Number.isFinite(Number(product?.unitPrice)) &&
+          product?.unitPrice !== null &&
+          product?.unitPrice !== ""
+            ? Number(product.unitPrice)
+            : null
+      }));
+
+      // مراجعة النواقص بصورة مستقلة عن Granite
+      const missingFields = [];
+
+      if (!order.customerName) {
+        missingFields.push("customerName");
+      }
+
+      if (order.phones.length === 0) {
+        missingFields.push("phones");
+      }
+
+      if (!order.governorate) {
+        missingFields.push("governorate");
+      }
+
+      if (!order.address) {
+        missingFields.push("address");
+      }
+
+      if (order.products.length === 0) {
+        missingFields.push("products");
+      }
+
+      order.products.forEach((product, index) => {
+        if (!product.name) {
+          missingFields.push(`products[${index}].name`);
+        }
+
+        if (
+          product.quantity === null ||
+          product.quantity <= 0
+        ) {
+          missingFields.push(`products[${index}].quantity`);
+        }
+
+        if (
+          product.unitPrice === null ||
+          product.unitPrice < 0
+        ) {
+          missingFields.push(`products[${index}].unitPrice`);
+        }
+      });
+
+      if (
+        order.shipping === null ||
+        order.shipping === undefined ||
+        order.shipping === ""
+      ) {
+        order.shipping = null;
+      } else {
+        const shipping = Number(order.shipping);
+        order.shipping = Number.isFinite(shipping) && shipping >= 0
+          ? shipping
+          : null;
+      }
+
+      if (
+        order.discount === null ||
+        order.discount === undefined ||
+        order.discount === ""
+      ) {
+        order.discount = null;
+      } else {
+        const discount = Number(order.discount);
+        order.discount = Number.isFinite(discount) && discount >= 0
+          ? discount
+          : null;
+      }
+
+      // دمج النواقص المكتشفة مع نواقص النموذج
+      const modelMissingFields = Array.isArray(order.missingFields)
+        ? order.missingFields
+        : [];
+
+      order.missingFields = [
+        ...new Set([
+          ...modelMissingFields,
+          ...missingFields
+        ])
+      ];
+
+      order.warnings = Array.isArray(order.warnings)
+        ? order.warnings
+        : [];
 
       return json({
         success: true,
