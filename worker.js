@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -21,7 +20,9 @@ export default {
     }
 
     if (request.method !== "POST") {
-      return json({ error: "Method not allowed" }, 405);
+      return json({
+        error: "Method not allowed"
+      }, 405);
     }
 
     if (!env.AI) {
@@ -33,13 +34,38 @@ export default {
 
     try {
       let body;
+      let rawBody = "";
 
+      // قراءة محتوى الطلب وفحص JSON
       try {
-        body = await request.json();
-      } catch {
+        rawBody = await request.text();
+
+        if (!rawBody.trim()) {
+          return json({
+            error: "Request body is empty",
+            stage: "REQUEST_BODY",
+            contentType: request.headers.get("content-type")
+          }, 400);
+        }
+
+        try {
+          body = JSON.parse(rawBody);
+        } catch (parseError) {
+          return json({
+            error: "Request body is not valid JSON",
+            stage: "REQUEST_BODY",
+            receivedBody: rawBody.slice(0, 500),
+            bodyLength: rawBody.length,
+            contentType: request.headers.get("content-type"),
+            details: String(parseError.message || parseError)
+          }, 400);
+        }
+
+      } catch (error) {
         return json({
-          error: "Request body is not valid JSON",
-          stage: "REQUEST_BODY"
+          error: "Could not read request body",
+          stage: "REQUEST_BODY_READ",
+          details: String(error.message || error)
         }, 400);
       }
 
@@ -57,6 +83,7 @@ export default {
 مهمتك استخراج البيانات فقط دون اختراع أي معلومة.
 
 أعد JSON صالحًا فقط بهذا الشكل:
+
 {
   "customerName": "",
   "phones": [],
@@ -77,6 +104,7 @@ export default {
 }
 
 القواعد:
+
 - استخرج كل المنتجات دون دمجها.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - لا تخترع الكمية أو السعر.
@@ -87,7 +115,7 @@ export default {
 - لا تضف تاريخًا أو رقم طلب من عندك.
 - لا تكتب أي شرح خارج JSON.
 `;
-
+            // الاتصال بنموذج Granite
       let result;
 
       try {
@@ -108,6 +136,7 @@ export default {
             max_tokens: 1500
           }
         );
+
       } catch (error) {
         return json({
           error: "Could not connect to Workers AI",
@@ -116,10 +145,12 @@ export default {
         }, 502);
       }
 
+      // استخراج رد النموذج
       let output = "";
 
       if (typeof result === "string") {
         output = result.trim();
+
       } else {
         const content =
           result?.response ??
@@ -144,6 +175,7 @@ export default {
         }, 502);
       }
 
+      // تنظيف الرد وتحويله إلى JSON
       let order;
 
       try {
@@ -154,6 +186,7 @@ export default {
           .trim();
 
         order = JSON.parse(cleanedOutput);
+
       } catch (error) {
         return json({
           error: "Granite response is not valid JSON",
@@ -163,6 +196,7 @@ export default {
         }, 502);
       }
 
+      // التحقق من بنية الطلب
       if (
         !order ||
         typeof order !== "object" ||
