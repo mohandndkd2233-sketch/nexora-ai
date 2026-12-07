@@ -1,10 +1,286 @@
+
 // =====================================
 // NEXORA AI ENGINE
 // NX-AI - MULTI ORDERS SUPPORT
-// FIXED VERSION
+// GOVERNORATE & ADDRESS FIX
 // =====================================
 
-// استخراج الطلبات من رد Granite
+
+// =====================================
+// 1. المحافظات المصرية
+// =====================================
+
+const EGYPT_GOVERNORATES = [
+  {
+    name: "القاهرة",
+    aliases: ["القاهرة"]
+  },
+  {
+    name: "الجيزة",
+    aliases: ["الجيزة", "جيزة"]
+  },
+  {
+    name: "الإسكندرية",
+    aliases: ["الإسكندرية", "الاسكندرية", "اسكندرية"]
+  },
+  {
+    name: "القليوبية",
+    aliases: ["القليوبية"]
+  },
+  {
+    name: "المنوفية",
+    aliases: ["المنوفية"]
+  },
+  {
+    name: "الغربية",
+    aliases: ["الغربية"]
+  },
+  {
+    name: "كفر الشيخ",
+    aliases: ["كفر الشيخ"]
+  },
+  {
+    name: "البحيرة",
+    aliases: ["البحيرة"]
+  },
+  {
+    name: "دمياط",
+    aliases: ["دمياط"]
+  },
+  {
+    name: "الدقهلية",
+    aliases: ["الدقهلية"]
+  },
+  {
+    name: "الشرقية",
+    aliases: ["الشرقية"]
+  },
+  {
+    name: "بورسعيد",
+    aliases: ["بورسعيد"]
+  },
+  {
+    name: "الإسماعيلية",
+    aliases: ["الإسماعيلية", "الاسماعيلية"]
+  },
+  {
+    name: "السويس",
+    aliases: ["السويس"]
+  },
+  {
+    name: "شمال سيناء",
+    aliases: ["شمال سيناء"]
+  },
+  {
+    name: "جنوب سيناء",
+    aliases: ["جنوب سيناء"]
+  },
+  {
+    name: "الفيوم",
+    aliases: ["الفيوم"]
+  },
+  {
+    name: "بني سويف",
+    aliases: ["بني سويف", "بنى سويف"]
+  },
+  {
+    name: "المنيا",
+    aliases: ["المنيا"]
+  },
+  {
+    name: "أسيوط",
+    aliases: ["أسيوط", "اسيوط"]
+  },
+  {
+    name: "سوهاج",
+    aliases: ["سوهاج"]
+  },
+  {
+    name: "قنا",
+    aliases: ["قنا"]
+  },
+  {
+    name: "الأقصر",
+    aliases: ["الأقصر", "الاقصر"]
+  },
+  {
+    name: "أسوان",
+    aliases: ["أسوان", "اسوان"]
+  },
+  {
+    name: "البحر الأحمر",
+    aliases: ["البحر الأحمر", "البحر الاحمر"]
+  },
+  {
+    name: "الوادي الجديد",
+    aliases: ["الوادي الجديد"]
+  },
+  {
+    name: "مطروح",
+    aliases: ["مطروح"]
+  }
+];
+
+
+// =====================================
+// 2. تنظيف النص العربي
+// =====================================
+
+function normalizeArabicText(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+
+// =====================================
+// 3. اكتشاف المحافظة
+// =====================================
+
+function findGovernorate(text) {
+  const normalizedText = normalizeArabicText(text);
+
+  if (!normalizedText) {
+    return null;
+  }
+
+  for (const governorate of EGYPT_GOVERNORATES) {
+    for (const alias of governorate.aliases) {
+      const normalizedAlias = normalizeArabicText(alias);
+
+      if (normalizedText.includes(normalizedAlias)) {
+        return governorate;
+      }
+    }
+  }
+
+  return null;
+}
+
+
+// =====================================
+// 4. إزالة المحافظة من النص
+// =====================================
+
+function removeGovernorateFromText(text, governorate) {
+  let result = String(text || "");
+
+  if (!governorate) {
+    return result;
+  }
+
+  for (const alias of governorate.aliases) {
+    const escaped = alias.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+
+    result = result.replace(
+      new RegExp(escaped, "gi"),
+      " "
+    );
+  }
+
+  return result;
+}
+
+
+// =====================================
+// 5. تنظيف بقايا العنوان
+// =====================================
+
+function cleanLocationText(text) {
+  return String(text || "")
+    .replace(/محافظة/g, " ")
+    .replace(/العنوان\s*[:：]?/g, " ")
+    .replace(/[\s\-–—،,:؛]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+
+// =====================================
+// 6. فصل المحافظة عن العنوان
+// =====================================
+
+function extractGovernorateAndAddress(order) {
+  const governorateText =
+    typeof order.governorate === "string"
+      ? order.governorate.trim()
+      : "";
+
+  const addressText =
+    typeof order.address === "string"
+      ? order.address.trim()
+      : "";
+
+  const detectedGovernorate =
+    findGovernorate(governorateText) ||
+    findGovernorate(addressText);
+
+  // لو المحافظة معروفة
+  if (detectedGovernorate) {
+    const remainingGovernorateText =
+      cleanLocationText(
+        removeGovernorateFromText(
+          governorateText,
+          detectedGovernorate
+        )
+      );
+
+    const remainingAddressText =
+      cleanLocationText(
+        removeGovernorateFromText(
+          addressText,
+          detectedGovernorate
+        )
+      );
+
+    const addressParts = [
+      remainingGovernorateText,
+      remainingAddressText
+    ].filter(Boolean);
+
+    const uniqueAddressParts = [
+      ...new Set(addressParts)
+    ];
+
+    return {
+      governorate: detectedGovernorate.name,
+      address: uniqueAddressParts.join(" - ")
+    };
+  }
+
+  // لو خانة المحافظة تحتوي عنوانًا واضحًا وليس اسم محافظة
+  const looksLikeAddress =
+    /^(العنوان|شارع|طريق|مركز|قرية|منطقة)/.test(
+      normalizeArabicText(governorateText)
+    );
+
+  if (looksLikeAddress) {
+    return {
+      governorate: "",
+      address: cleanLocationText(governorateText) ||
+        addressText
+    };
+  }
+
+  // لا نخترع محافظة غير موجودة
+  return {
+    governorate: governorateText,
+    address: addressText
+  };
+}
+
+
+// =====================================
+// 7. استخراج الطلبات من رد Granite
+// =====================================
+
 function parseModelOrders(output) {
   const cleaned = output
     .replace(/```json\s*/gi, "")
@@ -15,8 +291,8 @@ function parseModelOrders(output) {
 
   try {
     parsed = JSON.parse(cleaned);
+
   } catch (error) {
-    // دعم عدة كائنات JSON متتابعة
     const objects = [];
     let start = -1;
     let depth = 0;
@@ -34,6 +310,7 @@ function parseModelOrders(output) {
         } else if (char === '"') {
           inString = false;
         }
+
         continue;
       }
 
@@ -45,6 +322,7 @@ function parseModelOrders(output) {
       if (char === "{") {
         if (depth === 0) start = i;
         depth++;
+
       } else if (char === "}") {
         depth--;
 
@@ -58,7 +336,9 @@ function parseModelOrders(output) {
           try {
             objects.push(JSON.parse(chunk));
           } catch (parseError) {
-            throw new Error("Invalid JSON object in model response");
+            throw new Error(
+              "Invalid JSON object in model response"
+            );
           }
 
           start = -1;
@@ -67,7 +347,9 @@ function parseModelOrders(output) {
     }
 
     if (depth !== 0 || objects.length === 0) {
-      throw new Error("Could not extract valid JSON orders");
+      throw new Error(
+        "Could not extract valid JSON orders"
+      );
     }
 
     parsed = objects;
@@ -85,11 +367,16 @@ function parseModelOrders(output) {
     return [parsed];
   }
 
-  throw new Error("Invalid orders response structure");
+  throw new Error(
+    "Invalid orders response structure"
+  );
 }
 
 
-// مراجعة بيانات كل طلب وتنظيف النواقص
+// =====================================
+// 8. مراجعة وتنظيف الطلب
+// =====================================
+
 function normalizeOrder(order) {
   if (
     !order ||
@@ -99,6 +386,10 @@ function normalizeOrder(order) {
     throw new Error("Invalid order object");
   }
 
+  // فصل المحافظة والعنوان قبل المراجعة
+  const locationData =
+    extractGovernorateAndAddress(order);
+
   const normalized = {
     customerName:
       typeof order.customerName === "string"
@@ -107,20 +398,17 @@ function normalizeOrder(order) {
 
     phones: Array.isArray(order.phones)
       ? order.phones
-          .filter(phone => phone !== null && phone !== undefined)
+          .filter(phone =>
+            phone !== null &&
+            phone !== undefined
+          )
           .map(phone => String(phone).trim())
           .filter(Boolean)
       : [],
 
-    governorate:
-      typeof order.governorate === "string"
-        ? order.governorate.trim()
-        : "",
+    governorate: locationData.governorate,
 
-    address:
-      typeof order.address === "string"
-        ? order.address.trim()
-        : "",
+    address: locationData.address,
 
     products: Array.isArray(order.products)
       ? order.products.map(product => {
@@ -160,10 +448,10 @@ function normalizeOrder(order) {
         : "",
 
     missingFields: [],
-
     warnings: Array.isArray(order.warnings)
-      ? order.warnings
-          .filter(item => typeof item === "string")
+      ? order.warnings.filter(
+          item => typeof item === "string"
+        )
       : []
   };
 
@@ -236,17 +524,23 @@ function normalizeOrder(order) {
     }
   });
 
-  // القائمة النهائية موحدة وبدون تكرار
   normalized.missingFields = [...new Set(missing)];
 
   return normalized;
 }
+
+// =====================================
+// 9. WORKER
+// =====================================
+
 export default {
   async fetch(request, env) {
+
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization"
     };
 
     const json = (data, status = 200) =>
@@ -278,8 +572,10 @@ export default {
     }
 
     try {
+
       // قراءة الرسالة
       let body;
+
       const rawBody = await request.text();
 
       if (!rawBody.trim()) {
@@ -291,6 +587,7 @@ export default {
 
       try {
         body = JSON.parse(rawBody);
+
       } catch (error) {
         return json({
           error: "Request body is not valid JSON",
@@ -300,7 +597,9 @@ export default {
         }, 400);
       }
 
-      const message = String(body?.message || "").trim();
+      const message = String(
+        body?.message || ""
+      ).trim();
 
       if (!message || message.length > 15000) {
         return json({
@@ -309,7 +608,11 @@ export default {
         }, 400);
       }
 
+
+      // =====================================
       // تعليمات Granite
+      // =====================================
+
       const systemPrompt = `
 أنت محرك استخراج طلبات تجارية لمتاجر مصرية.
 
@@ -354,12 +657,33 @@ export default {
 - استخدم null عند عدم معرفة رقم.
 - لا تحسب الإجمالي.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
-- لا تخمّن المحافظة من العنوان.
-- استخدم اسم المحافظة كما ورد في الرسالة.
+
+قواعد المحافظة والعنوان:
+
+- استخرج المحافظة المصرية إذا ورد اسمها صراحة في الرسالة.
+- أسماء المحافظات تشمل القاهرة والجيزة والإسكندرية والمنيا وأسيوط وغيرها.
+- قد تكون المحافظة مكتوبة في بداية العنوان أو نهايته.
+- إذا كان النص "شارع فيصل - الجيزة":
+  governorate = "الجيزة"
+  address = "شارع فيصل"
+- إذا كان النص "محافظة المنيا - مركز سمالوط":
+  governorate = "المنيا"
+  address = "مركز سمالوط"
+- إذا كانت المحافظة والعنوان في نفس السطر، افصلهما.
+- لا تضع كلمة "محافظة" ضمن اسم المحافظة.
+- لا تضع اسم المحافظة داخل العنوان إذا أمكن فصله.
+- لا تخمّن المحافظة من اسم مدينة أو منطقة غير مذكورة بوضوح.
+- إذا لم تُذكر المحافظة، اترك governorate فارغًا.
+- إذا لم يُذكر العنوان، اترك address فارغًا.
+
 - لا تكتب أي شرح خارج JSON.
 `;
 
+
+      // =====================================
       // الاتصال بـ Granite
+      // =====================================
+
       let result;
 
       try {
@@ -380,6 +704,7 @@ export default {
             max_tokens: 2500
           }
         );
+
       } catch (error) {
         return json({
           error: "Could not connect to Workers AI",
@@ -388,11 +713,16 @@ export default {
         }, 502);
       }
 
+
+      // =====================================
       // قراءة رد النموذج
+      // =====================================
+
       let output = "";
 
       if (typeof result === "string") {
         output = result.trim();
+
       } else {
         const content =
           result?.response ??
@@ -412,11 +742,16 @@ export default {
         }, 502);
       }
 
+
+      // =====================================
       // استخراج الطلبات
+      // =====================================
+
       let extractedOrders;
 
       try {
         extractedOrders = parseModelOrders(output);
+
       } catch (error) {
         return json({
           error: "Granite response could not be parsed",
@@ -433,13 +768,18 @@ export default {
         }, 502);
       }
 
+
+      // =====================================
       // مراجعة كل طلب بشكل مستقل
+      // =====================================
+
       let orders;
 
       try {
         orders = extractedOrders.map(order =>
           normalizeOrder(order)
         );
+
       } catch (error) {
         return json({
           error: "Order validation failed",
@@ -448,7 +788,11 @@ export default {
         }, 502);
       }
 
+
+      // =====================================
       // النتيجة النهائية
+      // =====================================
+
       return json({
         success: true,
         ordersCount: orders.length,
@@ -456,11 +800,13 @@ export default {
       });
 
     } catch (error) {
+
       return json({
         error: "Unable to analyze the message",
         stage: "WORKER",
         details: String(error.message || error)
       }, 500);
+
     }
   }
 };
