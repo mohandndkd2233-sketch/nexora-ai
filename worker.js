@@ -1,9 +1,10 @@
 // =====================================
 // NEXORA AI ENGINE
 // NX-AI - MULTI ORDERS SUPPORT
+// FIXED VERSION
 // =====================================
 
-// استخراج كائنات JSON من رد النموذج
+// استخراج الطلبات من رد Granite
 function parseModelOrders(output) {
   const cleaned = output
     .replace(/```json\s*/gi, "")
@@ -12,11 +13,10 @@ function parseModelOrders(output) {
 
   let parsed;
 
-  // المحاولة الأولى: JSON كامل
   try {
     parsed = JSON.parse(cleaned);
   } catch (error) {
-    // المحاولة الثانية: كائنات JSON متتابعة
+    // دعم عدة كائنات JSON متتابعة
     const objects = [];
     let start = -1;
     let depth = 0;
@@ -48,6 +48,10 @@ function parseModelOrders(output) {
       } else if (char === "}") {
         depth--;
 
+        if (depth < 0) {
+          throw new Error("Invalid JSON structure");
+        }
+
         if (depth === 0 && start !== -1) {
           const chunk = cleaned.slice(start, i + 1);
 
@@ -69,7 +73,6 @@ function parseModelOrders(output) {
     parsed = objects;
   }
 
-  // توحيد الرد إلى قائمة
   if (Array.isArray(parsed)) {
     return parsed;
   }
@@ -86,9 +89,13 @@ function parseModelOrders(output) {
 }
 
 
-// مراجعة بيانات كل طلب
+// مراجعة بيانات كل طلب وتنظيف النواقص
 function normalizeOrder(order) {
-  if (!order || typeof order !== "object" || Array.isArray(order)) {
+  if (
+    !order ||
+    typeof order !== "object" ||
+    Array.isArray(order)
+  ) {
     throw new Error("Invalid order object");
   }
 
@@ -116,69 +123,77 @@ function normalizeOrder(order) {
         : "",
 
     products: Array.isArray(order.products)
-      ? order.products.map(product => ({
-          name: typeof product?.name === "string"
-            ? product.name.trim()
-            : "",
-
-          quantity:
+      ? order.products.map(product => {
+          const quantity =
             product?.quantity !== null &&
             product?.quantity !== undefined &&
             product?.quantity !== "" &&
             Number.isFinite(Number(product.quantity))
               ? Number(product.quantity)
-              : null,
+              : null;
 
-          unitPrice:
+          const unitPrice =
             product?.unitPrice !== null &&
             product?.unitPrice !== undefined &&
             product?.unitPrice !== "" &&
             Number.isFinite(Number(product.unitPrice))
               ? Number(product.unitPrice)
-              : null
-        }))
+              : null;
+
+          return {
+            name:
+              typeof product?.name === "string"
+                ? product.name.trim()
+                : "",
+            quantity,
+            unitPrice
+          };
+        })
       : [],
 
     shipping: null,
     discount: null,
 
-    note: typeof order.note === "string"
-      ? order.note.trim()
-      : "",
+    note:
+      typeof order.note === "string"
+        ? order.note.trim()
+        : "",
 
-    missingFields: Array.isArray(order.missingFields)
-      ? order.missingFields
-      : [],
+    missingFields: [],
 
     warnings: Array.isArray(order.warnings)
       ? order.warnings
+          .filter(item => typeof item === "string")
       : []
   };
 
-  // مراجعة الشحن والخصم
+  // مراجعة الشحن
   if (
     order.shipping !== null &&
     order.shipping !== undefined &&
     order.shipping !== ""
   ) {
     const value = Number(order.shipping);
+
     if (Number.isFinite(value) && value >= 0) {
       normalized.shipping = value;
     }
   }
 
+  // مراجعة الخصم
   if (
     order.discount !== null &&
     order.discount !== undefined &&
     order.discount !== ""
   ) {
     const value = Number(order.discount);
+
     if (Number.isFinite(value) && value >= 0) {
       normalized.discount = value;
     }
   }
 
-  // اكتشاف النواقص
+  // اكتشاف النواقص من البيانات الفعلية فقط
   const missing = [];
 
   if (!normalized.customerName) {
@@ -221,15 +236,11 @@ function normalizeOrder(order) {
     }
   });
 
-  normalized.missingFields = [
-    ...new Set([
-      ...normalized.missingFields,
-      ...missing
-    ])
-  ];
+  // القائمة النهائية موحدة وبدون تكرار
+  normalized.missingFields = [...new Set(missing)];
 
   return normalized;
-    }
+}
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -248,7 +259,9 @@ export default {
       });
 
     if (request.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders });
+      return new Response(null, {
+        headers: corsHeaders
+      });
     }
 
     if (request.method !== "POST") {
@@ -296,11 +309,11 @@ export default {
         }, 400);
       }
 
-      // تعليمات استخراج الطلبات
+      // تعليمات Granite
       const systemPrompt = `
 أنت محرك استخراج طلبات تجارية لمتاجر مصرية.
 
-قد تحتوي الرسالة على طلب واحد أو عدة طلبات لعملاء مختلفين.
+قد تحتوي الرسالة على طلب واحد أو عدة طلبات.
 
 أعد JSON صالحًا فقط بهذا الشكل:
 
@@ -331,9 +344,9 @@ export default {
 
 - ضع كل طلب مستقل داخل orders.
 - لا تدمج طلبات عملاء مختلفين.
-- إذا كانت الرسالة تحتوي طلبًا واحدًا، ضع طلبًا واحدًا داخل القائمة.
+- الطلب الواحد يكون عنصرًا واحدًا داخل القائمة.
 - اجمع منتجات العميل الواحد داخل طلبه فقط.
-- استخرج كل أرقام الهواتف المرتبطة بكل طلب.
+- استخرج أرقام الهواتف المرتبطة بكل طلب.
 - لا تخلط بيانات عميل مع عميل آخر.
 - لا تخترع أي معلومة.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
@@ -342,7 +355,7 @@ export default {
 - لا تحسب الإجمالي.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
 - لا تخمّن المحافظة من العنوان.
-- أضف الحقول الناقصة إلى missingFields.
+- استخدم اسم المحافظة كما ورد في الرسالة.
 - لا تكتب أي شرح خارج JSON.
 `;
 
