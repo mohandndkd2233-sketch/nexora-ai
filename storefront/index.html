@@ -1,1 +1,255 @@
 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070d1b">
+
+    <title>متجر NEXORA</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #070d1b;
+            color: #fff;
+            font-family: Tahoma, Arial, sans-serif;
+            min-height: 100vh;
+        }
+
+        .header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #263044;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            color: #e9ae36;
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .header-label {
+            color: #9ba6ba;
+            font-size: 12px;
+        }
+
+        .container {
+            width: 92%;
+            max-width: 850px;
+            margin: 35px auto;
+        }
+
+        .store-card {
+            background: #101a2d;
+            border: 1px solid #283650;
+            border-radius: 18px;
+            padding: 35px 22px;
+            text-align: center;
+            box-shadow: 0 15px 45px #0005;
+        }
+
+        .store-icon {
+            width: 75px;
+            height: 75px;
+            margin: 0 auto 20px;
+            border-radius: 20px;
+            background: #e9ae36;
+            color: #070d1b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 35px;
+            font-weight: bold;
+        }
+
+        h1 {
+            color: #e9ae36;
+            font-size: 27px;
+            margin-bottom: 15px;
+        }
+
+        .welcome {
+            color: #c2cada;
+            line-height: 1.9;
+            font-size: 15px;
+        }
+
+        .divider {
+            width: 65px;
+            height: 3px;
+            background: #e9ae36;
+            margin: 25px auto;
+            border-radius: 5px;
+        }
+
+        .status {
+            color: #aebbd0;
+            font-size: 13px;
+            margin-top: 20px;
+        }
+
+        .error {
+            color: #ff7777;
+            line-height: 1.8;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 25px;
+            color: #69758a;
+            font-size: 12px;
+        }
+
+        @media (max-width: 500px) {
+            .container {
+                margin-top: 22px;
+            }
+
+            .store-card {
+                padding: 28px 16px;
+            }
+
+            h1 {
+                font-size: 23px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="header">
+        <div class="logo">NEXORA</div>
+        <div class="header-label">متجر إلكتروني</div>
+    </header>
+
+    <main class="container">
+
+        <section class="store-card" id="storeCard">
+
+            <div class="store-icon">N</div>
+
+            <h1 id="storeName">جاري تحميل المتجر...</h1>
+
+            <div class="divider"></div>
+
+            <p class="welcome" id="welcomeMessage">
+                لحظات من فضلك...
+            </p>
+
+            <p class="status" id="storeStatus">
+                جاري الاتصال بالمتجر
+            </p>
+
+        </section>
+
+    </main>
+
+    <footer class="footer">
+        Powered by NEXORA AI
+    </footer>
+
+    <script>
+    (() => {
+
+        const API_URL =
+            "https://nexora-store-api.am9227862.workers.dev";
+
+        const storeName = document.getElementById("storeName");
+        const welcomeMessage =
+            document.getElementById("welcomeMessage");
+        const storeStatus =
+            document.getElementById("storeStatus");
+
+        async function loadStore() {
+
+            const parts = location.pathname
+                .split("/")
+                .filter(Boolean);
+
+            const slug = parts[1];
+
+            if (parts[0] !== "store" || !slug) {
+                showError("رابط المتجر غير صحيح.");
+                return;
+            }
+
+            try {
+
+                const response = await fetch(
+                    API_URL + "/store/" + encodeURIComponent(slug)
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || result.success === false) {
+                    throw new Error(
+                        result.error || "المتجر غير موجود."
+                    );
+                }
+
+                const store =
+                    result.store ||
+                    result.data ||
+                    result;
+
+                const name =
+                    store.storeName ||
+                    store.name;
+
+                const welcome =
+                    store.welcomeMessage ||
+                    store.welcome ||
+                    "أهلاً بيك في متجرنا!";
+
+                if (!name) {
+                    throw new Error(
+                        "لم يتم العثور على بيانات المتجر."
+                    );
+                }
+
+                storeName.textContent = name;
+
+                welcomeMessage.textContent = welcome;
+
+                storeStatus.textContent =
+                    "أهلاً بيك في متجرنا";
+
+                document.title = name + " | NEXORA";
+
+            } catch (error) {
+
+                console.error("Store loading error:", error);
+
+                showError(error.message);
+
+            }
+        }
+
+        function showError(message) {
+
+            storeName.textContent = "تعذر تحميل المتجر";
+
+            welcomeMessage.textContent = message;
+
+            welcomeMessage.className = "welcome error";
+
+            storeStatus.textContent =
+                "يرجى التأكد من رابط المتجر والمحاولة لاحقاً.";
+        }
+
+        loadStore();
+
+    })();
+    </script>
+
+</body>
+</html>
