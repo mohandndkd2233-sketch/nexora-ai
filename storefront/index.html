@@ -369,102 +369,122 @@
         return "";
     }
 
-    function createProductCard(product) {
+ 
+function createProductCard(product) {
 
-        const card = document.createElement("article");
-        card.className = "product-card";
+    const card = document.createElement("article");
+    card.className = "product-card";
 
-        const imageWrap = document.createElement("div");
-        imageWrap.className = "product-image-wrap";
+    const imageWrap = document.createElement("div");
+    imageWrap.className = "product-image-wrap";
 
-        const imageUrl = getProductImage(product.images);
+    const imageUrl = getProductImage(product.images);
 
-        if (imageUrl) {
+    if (imageUrl) {
 
-            const image = document.createElement("img");
+        const image = document.createElement("img");
 
-            image.className = "product-image";
-            image.src = imageUrl;
-            image.alt = product.name || "صورة المنتج";
-            image.loading = "lazy";
+        image.className = "product-image";
+        image.src = imageUrl;
+        image.alt = product.name || "صورة المنتج";
+        image.loading = "lazy";
 
-            image.onerror = () => {
-                image.remove();
-
-                const placeholder =
-                    document.createElement("div");
-
-                placeholder.className = "no-image";
-                placeholder.textContent = "لا توجد صورة";
-
-                imageWrap.appendChild(placeholder);
-            };
-
-            imageWrap.appendChild(image);
-
-        } else {
+        image.onerror = () => {
+            image.remove();
 
             const placeholder = document.createElement("div");
-
             placeholder.className = "no-image";
             placeholder.textContent = "لا توجد صورة";
 
             imageWrap.appendChild(placeholder);
-        }
+        };
 
-        const info = document.createElement("div");
-        info.className = "product-info";
+        imageWrap.appendChild(image);
 
-        const name = document.createElement("h3");
-        name.className = "product-name";
-        name.textContent = product.name || "منتج بدون اسم";
+    } else {
 
-        info.appendChild(name);
+        const placeholder = document.createElement("div");
+        placeholder.className = "no-image";
+        placeholder.textContent = "لا توجد صورة";
 
-        if (product.description) {
-
-            const description = document.createElement("p");
-
-            description.className = "product-description";
-            description.textContent = product.description;
-
-            info.appendChild(description);
-        }
-
-        const price = document.createElement("div");
-        price.className = "product-price";
-
-        const numericPrice = Number(product.price);
-
-        price.textContent =
-            Number.isFinite(numericPrice)
-                ? numericPrice.toLocaleString("ar-EG") + " جنيه"
-                : "السعر غير محدد";
-
-        info.appendChild(price);
-
-        const availability = document.createElement("span");
-
-        availability.className = "product-availability";
-
-        if (product.available === true) {
-
-            availability.classList.add("available");
-            availability.textContent = "متاح";
-
-        } else {
-
-            availability.classList.add("unavailable");
-            availability.textContent = "غير متاح";
-        }
-
-        info.appendChild(availability);
-
-        card.appendChild(imageWrap);
-        card.appendChild(info);
-
-        return card;
+        imageWrap.appendChild(placeholder);
     }
+
+    const info = document.createElement("div");
+    info.className = "product-info";
+
+    const name = document.createElement("h3");
+    name.className = "product-name";
+    name.textContent = product.name || "منتج بدون اسم";
+
+    info.appendChild(name);
+
+    if (product.description) {
+
+        const description = document.createElement("p");
+        description.className = "product-description";
+        description.textContent = product.description;
+
+        info.appendChild(description);
+    }
+
+    const price = document.createElement("div");
+    price.className = "product-price";
+
+    const numericPrice = Number(product.price);
+
+    price.textContent =
+        Number.isFinite(numericPrice)
+            ? numericPrice.toLocaleString("ar-EG") + " جنيه"
+            : "السعر غير محدد";
+
+    info.appendChild(price);
+
+    const availability = document.createElement("span");
+    availability.className = "product-availability";
+
+    if (product.available === true) {
+
+        availability.classList.add("available");
+        availability.textContent = "متاح";
+
+    } else {
+
+        availability.classList.add("unavailable");
+        availability.textContent = "غير متاح";
+    }
+
+    info.appendChild(availability);
+
+    // زر إضافة المنتج للسلة
+    if (product.available === true) {
+
+        const addButton = document.createElement("button");
+
+        addButton.type = "button";
+        addButton.className = "nx-add-button";
+        addButton.textContent = "أضف إلى السلة";
+
+        addButton.addEventListener("click", () => {
+
+            if (
+                window.NEXORA_CART &&
+                typeof window.NEXORA_CART.add === "function"
+            ) {
+                window.NEXORA_CART.add(product);
+            }
+
+        });
+
+        info.appendChild(addButton);
+    }
+
+    card.appendChild(imageWrap);
+    card.appendChild(info);
+
+    return card;
+}
+
 
     function renderProducts(products) {
 
@@ -559,3 +579,4 @@
 
 })();
 </script>
+<script src="/store-cart.js"></script>
