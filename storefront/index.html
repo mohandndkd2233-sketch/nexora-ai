@@ -15,9 +15,18 @@
             padding: 0;
         }
 
+        :root {
+            --bg: #070d1b;
+            --card: #101a2d;
+            --gold: #e9ae36;
+            --border: #283650;
+            --muted: #9ba6ba;
+            --text: #ffffff;
+        }
+
         body {
-            background: #070d1b;
-            color: #fff;
+            background: var(--bg);
+            color: var(--text);
             font-family: Tahoma, Arial, sans-serif;
             min-height: 100vh;
         }
@@ -31,49 +40,49 @@
         }
 
         .logo {
-            color: #e9ae36;
+            color: var(--gold);
             font-size: 22px;
             font-weight: bold;
         }
 
         .header-label {
-            color: #9ba6ba;
+            color: var(--muted);
             font-size: 12px;
         }
 
         .container {
             width: 92%;
-            max-width: 850px;
-            margin: 35px auto;
+            max-width: 1000px;
+            margin: 30px auto;
         }
 
         .store-card {
-            background: #101a2d;
-            border: 1px solid #283650;
+            background: var(--card);
+            border: 1px solid var(--border);
             border-radius: 18px;
-            padding: 35px 22px;
+            padding: 32px 22px;
             text-align: center;
             box-shadow: 0 15px 45px #0005;
         }
 
         .store-icon {
-            width: 75px;
-            height: 75px;
-            margin: 0 auto 20px;
+            width: 70px;
+            height: 70px;
+            margin: 0 auto 18px;
             border-radius: 20px;
-            background: #e9ae36;
-            color: #070d1b;
+            background: var(--gold);
+            color: var(--bg);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 35px;
+            font-size: 33px;
             font-weight: bold;
         }
 
         h1 {
-            color: #e9ae36;
+            color: var(--gold);
             font-size: 27px;
-            margin-bottom: 15px;
+            margin-bottom: 12px;
         }
 
         .welcome {
@@ -85,15 +94,15 @@
         .divider {
             width: 65px;
             height: 3px;
-            background: #e9ae36;
-            margin: 25px auto;
+            background: var(--gold);
+            margin: 22px auto;
             border-radius: 5px;
         }
 
         .status {
             color: #aebbd0;
             font-size: 13px;
-            margin-top: 20px;
+            margin-top: 15px;
         }
 
         .error {
@@ -101,9 +110,122 @@
             line-height: 1.8;
         }
 
+        .products-section {
+            margin-top: 35px;
+        }
+
+        .section-title {
+            color: var(--gold);
+            font-size: 21px;
+            margin-bottom: 20px;
+            text-align: right;
+        }
+
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .product-card {
+            min-width: 0;
+            overflow: hidden;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            box-shadow: 0 8px 25px #0003;
+        }
+
+        .product-image-wrap {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: #0b1425;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .product-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .no-image {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #65728a;
+            font-size: 13px;
+        }
+
+        .product-info {
+            padding: 13px;
+        }
+
+        .product-name {
+            color: #fff;
+            font-size: 15px;
+            line-height: 1.7;
+            margin-bottom: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .product-description {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.7;
+            margin-bottom: 10px;
+            overflow-wrap: anywhere;
+        }
+
+        .product-price {
+            color: var(--gold);
+            font-size: 18px;
+            font-weight: bold;
+            margin: 9px 0;
+        }
+
+        .product-availability {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            margin-top: 5px;
+        }
+
+        .available {
+            color: #69d69a;
+            background: #163a2b;
+        }
+
+        .unavailable {
+            color: #ff9292;
+            background: #3c2028;
+        }
+
+        .empty-state {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 30px 15px;
+            text-align: center;
+            color: var(--muted);
+            line-height: 2;
+        }
+
+        .loading-state {
+            text-align: center;
+            color: var(--muted);
+            padding: 25px 10px;
+            font-size: 14px;
+        }
+
         .footer {
             text-align: center;
-            padding: 25px;
+            padding: 30px 20px;
             color: #69758a;
             font-size: 12px;
         }
@@ -114,11 +236,27 @@
             }
 
             .store-card {
-                padding: 28px 16px;
+                padding: 27px 16px;
             }
 
             h1 {
                 font-size: 23px;
+            }
+
+            .products-grid {
+                gap: 11px;
+            }
+
+            .product-info {
+                padding: 10px;
+            }
+
+            .product-name {
+                font-size: 14px;
+            }
+
+            .product-price {
+                font-size: 16px;
             }
         }
     </style>
@@ -151,105 +289,273 @@
 
         </section>
 
+        <section class="products-section">
+
+            <h2 class="section-title">منتجات المتجر</h2>
+
+            <div id="productsContainer">
+                <div class="loading-state">
+                    جاري تحميل المنتجات...
+                </div>
+            </div>
+
+        </section>
+
     </main>
 
     <footer class="footer">
         Powered by NEXORA AI
     </footer>
-
-    <script>
-    (() => {
-
-        const API_URL =
-            "https://nexora-store-api.am9227862.workers.dev";
-
-        const storeName = document.getElementById("storeName");
-        const welcomeMessage =
-            document.getElementById("welcomeMessage");
-        const storeStatus =
-            document.getElementById("storeStatus");
-
-        async function loadStore() {
-
-            const parts = location.pathname
-                .split("/")
-                .filter(Boolean);
-
-            const slug = parts[1];
-
-            if (parts[0] !== "store" || !slug) {
-                showError("رابط المتجر غير صحيح.");
-                return;
-            }
-
-            try {
-
-                const response = await fetch(
-                    API_URL + "/store/" + encodeURIComponent(slug)
-                );
-
-                const result = await response.json();
-
-                if (!response.ok || result.success === false) {
-                    throw new Error(
-                        result.error || "المتجر غير موجود."
-                    );
-                }
-
-                const store =
-                    result.store ||
-                    result.data ||
-                    result;
-
-                const name =
-                    store.storeName ||
-                    store.name;
-
-                const welcome =
-                    store.welcomeMessage ||
-                    store.welcome ||
-                    "أهلاً بيك في متجرنا!";
-
-                if (!name) {
-                    throw new Error(
-                        "لم يتم العثور على بيانات المتجر."
-                    );
-                }
-
-                storeName.textContent = name;
-
-                welcomeMessage.textContent = welcome;
-
-                storeStatus.textContent =
-                    "أهلاً بيك في متجرنا";
-
-                document.title = name + " | NEXORA";
-
-            } catch (error) {
-
-                console.error("Store loading error:", error);
-
-                showError(error.message);
-
-            }
-        }
-
-        function showError(message) {
-
-            storeName.textContent = "تعذر تحميل المتجر";
-
-            welcomeMessage.textContent = message;
-
-            welcomeMessage.className = "welcome error";
-
-            storeStatus.textContent =
-                "يرجى التأكد من رابط المتجر والمحاولة لاحقاً.";
-        }
-
-        loadStore();
-
-    })();
-    </script>
-
 </body>
 </html>
+
+<script>
+(() => {
+
+    const API_URL =
+        "https://nexora-store-api.am9227862.workers.dev";
+
+    const storeName = document.getElementById("storeName");
+    const welcomeMessage =
+        document.getElementById("welcomeMessage");
+    const storeStatus =
+        document.getElementById("storeStatus");
+    const productsContainer =
+        document.getElementById("productsContainer");
+
+    function showError(message) {
+        storeName.textContent = "تعذر تحميل المتجر";
+        welcomeMessage.textContent = message;
+        welcomeMessage.className = "welcome error";
+
+        storeStatus.textContent =
+            "يرجى التأكد من رابط المتجر والمحاولة لاحقاً.";
+
+        productsContainer.innerHTML = `
+            <div class="empty-state">
+                تعذر تحميل منتجات المتجر.
+            </div>
+        `;
+    }
+
+    function getProductImage(images) {
+
+        if (!Array.isArray(images) || images.length === 0) {
+            return "";
+        }
+
+        const firstImage = images[0];
+
+        let imageUrl = "";
+
+        if (typeof firstImage === "string") {
+            imageUrl = firstImage;
+        } else if (firstImage && typeof firstImage === "object") {
+            imageUrl =
+                firstImage.url ||
+                firstImage.imageUrl ||
+                firstImage.src ||
+                firstImage.downloadURL ||
+                "";
+        }
+
+        if (
+            typeof imageUrl === "string" &&
+            imageUrl.startsWith("https://")
+        ) {
+            return imageUrl;
+        }
+
+        return "";
+    }
+
+    function createProductCard(product) {
+
+        const card = document.createElement("article");
+        card.className = "product-card";
+
+        const imageWrap = document.createElement("div");
+        imageWrap.className = "product-image-wrap";
+
+        const imageUrl = getProductImage(product.images);
+
+        if (imageUrl) {
+
+            const image = document.createElement("img");
+
+            image.className = "product-image";
+            image.src = imageUrl;
+            image.alt = product.name || "صورة المنتج";
+            image.loading = "lazy";
+
+            image.onerror = () => {
+                image.remove();
+
+                const placeholder =
+                    document.createElement("div");
+
+                placeholder.className = "no-image";
+                placeholder.textContent = "لا توجد صورة";
+
+                imageWrap.appendChild(placeholder);
+            };
+
+            imageWrap.appendChild(image);
+
+        } else {
+
+            const placeholder = document.createElement("div");
+
+            placeholder.className = "no-image";
+            placeholder.textContent = "لا توجد صورة";
+
+            imageWrap.appendChild(placeholder);
+        }
+
+        const info = document.createElement("div");
+        info.className = "product-info";
+
+        const name = document.createElement("h3");
+        name.className = "product-name";
+        name.textContent = product.name || "منتج بدون اسم";
+
+        info.appendChild(name);
+
+        if (product.description) {
+
+            const description = document.createElement("p");
+
+            description.className = "product-description";
+            description.textContent = product.description;
+
+            info.appendChild(description);
+        }
+
+        const price = document.createElement("div");
+        price.className = "product-price";
+
+        const numericPrice = Number(product.price);
+
+        price.textContent =
+            Number.isFinite(numericPrice)
+                ? numericPrice.toLocaleString("ar-EG") + " جنيه"
+                : "السعر غير محدد";
+
+        info.appendChild(price);
+
+        const availability = document.createElement("span");
+
+        availability.className = "product-availability";
+
+        if (product.available === true) {
+
+            availability.classList.add("available");
+            availability.textContent = "متاح";
+
+        } else {
+
+            availability.classList.add("unavailable");
+            availability.textContent = "غير متاح";
+        }
+
+        info.appendChild(availability);
+
+        card.appendChild(imageWrap);
+        card.appendChild(info);
+
+        return card;
+    }
+
+    function renderProducts(products) {
+
+        productsContainer.innerHTML = "";
+
+        if (!Array.isArray(products) || products.length === 0) {
+
+            productsContainer.innerHTML = `
+                <div class="empty-state">
+                    لا توجد منتجات معروضة في المتجر حالياً.
+                </div>
+            `;
+
+            return;
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "products-grid";
+
+        products.forEach(product => {
+            grid.appendChild(createProductCard(product));
+        });
+
+        productsContainer.appendChild(grid);
+    }
+
+    async function loadStore() {
+
+        const parts = location.pathname
+            .split("/")
+            .filter(Boolean);
+
+        const slug = parts[1];
+
+        if (parts[0] !== "store" || !slug) {
+
+            showError("رابط المتجر غير صحيح.");
+            return;
+        }
+
+        try {
+
+            const response = await fetch(
+                API_URL + "/store/" + encodeURIComponent(slug)
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || result.success !== true) {
+
+                throw new Error(
+                    result.error || "المتجر غير موجود."
+                );
+            }
+
+            const store = result.store || result.data || result;
+
+            const name =
+                store.storeName ||
+                store.name;
+
+            const welcome =
+                store.welcomeMessage ||
+                store.welcome ||
+                "أهلاً بيك في متجرنا!";
+
+            if (!name) {
+                throw new Error(
+                    "لم يتم العثور على بيانات المتجر."
+                );
+            }
+
+            storeName.textContent = name;
+            welcomeMessage.textContent = welcome;
+
+            storeStatus.textContent =
+                "أهلاً بيك في متجرنا";
+
+            document.title = name + " | NEXORA";
+
+            renderProducts(result.products || []);
+
+        } catch (error) {
+
+            console.error("Store loading error:", error);
+
+            showError(error.message);
+        }
+    }
+
+    loadStore();
+
+})();
+</script>
