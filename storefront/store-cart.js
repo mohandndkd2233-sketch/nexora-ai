@@ -1,7 +1,8 @@
-/* NEXORA CUSTOMER CART
-   VERSION 2.1.0
-   NX-CART-003
-*/
+/* =========================================
+   NEXORA CUSTOMER CART + CHECKOUT
+   VERSION 2.2.0
+   NX-CART-004
+========================================= */
 
 (function () {
     "use strict";
@@ -10,258 +11,239 @@
         "https://nexora-store-api.am9227862.workers.dev";
 
     const GOVERNORATES = [
-        "القاهرة",
-        "الجيزة",
-        "الإسكندرية",
-        "القليوبية",
-        "الشرقية",
-        "الدقهلية",
-        "الغربية",
-        "المنوفية",
-        "البحيرة",
-        "كفر الشيخ",
-        "دمياط",
-        "بورسعيد",
-        "الإسماعيلية",
-        "السويس",
-        "شمال سيناء",
-        "جنوب سيناء",
-        "بني سويف",
-        "الفيوم",
-        "المنيا",
-        "أسيوط",
-        "سوهاج",
-        "قنا",
-        "الأقصر",
-        "أسوان",
-        "البحر الأحمر",
-        "الوادي الجديد",
-        "مطروح"
+        "القاهرة", "الجيزة", "الإسكندرية", "القليوبية",
+        "الشرقية", "الدقهلية", "الغربية", "المنوفية",
+        "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد",
+        "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء",
+        "بني سويف", "الفيوم", "المنيا", "أسيوط",
+        "سوهاج", "قنا", "الأقصر", "أسوان",
+        "البحر الأحمر", "الوادي الجديد", "مطروح"
     ];
 
     const state = {
         items: [],
-        store: null,
         shippingRates: {},
         shippingAvailable: false,
-        isLoading: false
+        shippingLoading: false,
+        shippingError: "",
+        slug: "",
+        customer: {
+            name: "",
+            phone: "",
+            governorate: "",
+            area: "",
+            address: "",
+            note: ""
+        },
+        submitting: false
     };
 
-    function getStoreSlug() {
-        const parts = location.pathname
-            .split("/")
-            .filter(Boolean);
+    const money = value =>
+        Number(value || 0).toLocaleString("ar-EG", {
+            maximumFractionDigits: 2
+        }) + " جنيه";
 
-        return parts[0] === "store"
-            ? parts[1]
-            : null;
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
     }
 
-    function formatMoney(value) {
-        return Number(value || 0).toLocaleString("ar-EG") + " جنيه";
+    function normalizeText(value) {
+        return String(value || "")
+            .trim()
+            .replace(/\s+/g, " ");
+    }
+
+    function normalizeRates(raw) {
+        if (typeof raw === "string") {
+            try {
+                raw = JSON.parse(raw);
+            } catch (_) {
+                raw = {};
+            }
+        }
+
+        if (raw && typeof raw === "object" && raw.stringValue) {
+            try {
+                raw = JSON.parse(raw.stringValue);
+            } catch (_) {
+                raw = {};
+            }
+        }
+
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            return {};
+        }
+
+        const result = {};
+
+        Object.keys(raw).forEach(key => {
+            const cleanKey = normalizeText(key);
+            const value = Number(raw[key]);
+
+            if (cleanKey && Number.isFinite(value) && value >= 0) {
+                result[cleanKey] = value;
+            }
+        });
+
+        return result;
+    }
+
+    function getStoreSlug() {
+        const match = window.location.pathname.match(/\/store\/([^/]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function getProductId(product) {
+        return String(
+            product?.id ||
+            product?.productId ||
+            product?.documentId ||
+            ""
+        );
+    }
+
+    function getProductPrice(product) {
+        const price = Number(product?.price);
+        return Number.isFinite(price) && price >= 0 ? price : 0;
+    }
+
+    function getItemQuantity(item) {
+        return Math.max(1, Number(item.quantity) || 1);
+    }
+
+    function getCartTotal() {
+        return state.items.reduce((total, item) => {
+            return total +
+                getProductPrice(item.product) *
+                getItemQuantity(item);
+        }, 0);
+    }
+
+    function getCartCount() {
+        return state.items.reduce((total, item) => {
+            return total + getItemQuantity(item);
+        }, 0);
+    }
+
+    function getShippingRate(governorate) {
+        const selected = normalizeText(governorate);
+        if (!selected) return null;
+
+        const key = Object.keys(state.shippingRates).find(item => {
+            return normalizeText(item) === selected;
+        });
+
+        return key === undefined
+            ? null
+            : Number(state.shippingRates[key]);
     }
 
     async function loadShippingRates() {
-        const slug = getStoreSlug();
+        const slug = state.slug || getStoreSlug();
 
-        if (!slug) return false;
+        if (!slug) {
+            state.shippingAvailable = false;
+            state.shippingError = "رابط المتجر غير صحيح";
+            return;
+        }
+
+        state.shippingLoading = true;
+        state.shippingError = "";
 
         try {
             const response = await fetch(
                 `${API_URL}/store/${encodeURIComponent(slug)}`
             );
 
-            if (!response.ok) {
-                throw new Error("تعذر تحميل بيانات المتجر");
-            }
-
             const result = await response.json();
 
-            if (!result || !result.store) {
-                throw new Error("بيانات المتجر غير مكتملة");
+            if (!response.ok) {
+                throw new Error(result.error || "تعذر تحميل أسعار الشحن");
             }
 
-            state.store = result.store;
+            const store = result.store || result.data?.store || result;
 
-            state.shippingRates =
-                result.store.shippingRates || {};
+            const rawRates =
+                store.shippingRates ??
+                result.shippingRates ??
+                store.shipping_rates ??
+                {};
 
+            state.shippingRates = normalizeRates(rawRates);
             state.shippingAvailable =
                 Object.keys(state.shippingRates).length > 0;
 
-            return true;
+            if (!state.shippingAvailable) {
+                state.shippingError = "أسعار الشحن غير متاحة حاليًا";
+            }
 
         } catch (error) {
-            console.error("Shipping loading error:", error);
-            return false;
+            state.shippingRates = {};
+            state.shippingAvailable = false;
+            state.shippingError =
+                error.message || "تعذر تحميل أسعار الشحن";
+        } finally {
+            state.shippingLoading = false;
         }
     }
 
-    function getShippingRate(governorate) {
-        if (!governorate || !state.shippingAvailable) {
-            return null;
-        }
+    function addProduct(product) {
+        if (!product || product.available === false) return;
 
-        const rate = state.shippingRates[governorate];
-
-        if (
-            rate === undefined ||
-            rate === null ||
-            rate === ""
-        ) {
-            return null;
-        }
-
-        const number = Number(rate);
-
-        return Number.isFinite(number) && number >= 0
-            ? number
-            : null;
-    }
-        function getCartTotal() {
-        return state.items.reduce((sum, item) => {
-            return sum + (
-                Number(item.price) *
-                Number(item.quantity)
-            );
-        }, 0);
-    }
-
-    function add(product) {
-        if (!product || !product.id) {
+        const id = getProductId(product);
+        if (!id) {
+            console.error("NEXORA CART: Product ID is missing");
             return;
         }
 
-        const existing = state.items.find(
-            item => item.id === product.id
-        );
+        const existing = state.items.find(item => {
+            return getProductId(item.product) === id;
+        });
 
         if (existing) {
             existing.quantity += 1;
         } else {
             state.items.push({
-                id: product.id,
-                name: product.name || "منتج",
-                price: Number(product.price) || 0,
-                image: product.images?.[0] || "",
+                product: product,
                 quantity: 1
             });
         }
 
         render();
-        open();
+        openCart();
     }
 
-    function changeQuantity(id, amount) {
-        const item = state.items.find(
-            product => product.id === id
-        );
+    function changeQuantity(productId, amount) {
+        const item = state.items.find(entry => {
+            return getProductId(entry.product) === String(productId);
+        });
 
         if (!item) return;
 
-        item.quantity += amount;
+        item.quantity += Number(amount);
 
         if (item.quantity <= 0) {
-            state.items = state.items.filter(
-                product => product.id !== id
-            );
+            state.items = state.items.filter(entry => {
+                return getProductId(entry.product) !== String(productId);
+            });
         }
 
         render();
     }
 
-    function remove(id) {
-        state.items = state.items.filter(
-            item => item.id !== id
-        );
-
-        render();
-    }
-
-    function open() {
-        const panel = document.getElementById("nexoraCartPanel");
-
-        if (panel) panel.classList.add("active");
-    }
-
-    function close() {
-        const panel = document.getElementById("nexoraCartPanel");
-
-        if (panel) panel.classList.remove("active");
-    }
-
-    function createElement(tag, className, content) {
-        const element = document.createElement(tag);
-
-        if (className) element.className = className;
-        if (content !== undefined) element.textContent = content;
-
-        return element;
-    }
-
-    function renderItems(container) {
-        container.innerHTML = "";
-
-        state.items.forEach(item => {
-            const row = createElement("div", "nexora-cart-item");
-
-            const name = createElement("strong", "", item.name);
-            const price = createElement(
-                "div",
-                "",
-                formatMoney(item.price)
-            );
-
-            const controls = createElement("div", "nexora-cart-controls");
-
-            const minus = createElement("button", "", "−");
-            const quantity = createElement("span", "", String(item.quantity));
-            const plus = createElement("button", "", "+");
-            const removeButton = createElement("button", "", "حذف");
-
-            minus.onclick = () => changeQuantity(item.id, -1);
-            plus.onclick = () => changeQuantity(item.id, 1);
-            removeButton.onclick = () => remove(item.id);
-
-            controls.append(minus, quantity, plus, removeButton);
-
-            row.append(name, price, controls);
-
-            container.appendChild(row);
+    function removeProduct(productId) {
+        state.items = state.items.filter(item => {
+            return getProductId(item.product) !== String(productId);
         });
-    }
 
-    function updateTotals() {
-        const subtotal = getCartTotal();
-
-        const governorate = document.getElementById(
-            "nexoraCartGovernorate"
-        );
-
-        const shippingElement = document.getElementById(
-            "nexoraCartShipping"
-        );
-
-        const totalElement = document.getElementById(
-            "nexoraCartTotal"
-        );
-
-        const rate = getShippingRate(
-            governorate?.value
-        );
-
-        if (shippingElement) {
-            shippingElement.textContent =
-                rate === null
-                    ? "الشحن غير متاح"
-                    : formatMoney(rate);
-        }
-
-        if (totalElement) {
-            totalElement.textContent =
-                formatMoney(subtotal + (rate ?? 0));
-        }
-    }
+        render();
+                                 }
        function createCartUI() {
         if (document.getElementById("nexoraCartPanel")) return;
 
@@ -269,138 +251,501 @@
 
         style.textContent = `
             #nexoraCartPanel {
-                position:fixed; inset:0; z-index:99999;
-                background:#070d1b; color:#fff;
-                padding:18px; overflow-y:auto;
-                display:none; direction:rtl;
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                width: min(92%, 480px);
+                max-height: 88vh;
+                overflow-y: auto;
+                background: #070d1b;
+                color: #fff;
+                border: 1px solid #e9ae36;
+                border-radius: 18px;
+                padding: 20px;
+                z-index: 999999;
+                display: none;
+                box-shadow: 0 15px 50px rgba(0,0,0,.65);
+                direction: rtl;
+                font-family: inherit;
             }
-            #nexoraCartPanel.active { display:block; }
-            #nexoraCartPanel input,
-            #nexoraCartPanel select,
-            #nexoraCartPanel textarea {
-                display:block; width:100%; box-sizing:border-box;
-                padding:12px; margin:8px 0 14px;
-                border:1px solid #444; border-radius:9px;
-                background:#111b2d; color:white;
+
+            #nexoraCartPanel * {
+                box-sizing: border-box;
             }
+
+            #nexoraCartPanel .nx-cart-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                border-bottom: 1px solid rgba(233,174,54,.3);
+                padding-bottom: 14px;
+                margin-bottom: 16px;
+            }
+
+            #nexoraCartPanel .nx-cart-title {
+                color: #e9ae36;
+                font-size: 19px;
+                font-weight: 800;
+            }
+
             #nexoraCartPanel button {
-                padding:10px 14px; margin:5px;
-                border:1px solid #e9ae36; border-radius:8px;
-                background:#172238; color:#e9ae36;
+                cursor: pointer;
+                font-family: inherit;
             }
-            #nexoraCartPanel .cart-submit {
-                width:100%; background:#e9ae36;
-                color:#070d1b; font-weight:bold;
+
+            #nexoraCartPanel .nx-close {
+                background: transparent;
+                border: 0;
+                color: #fff;
+                font-size: 25px;
             }
-            #nexoraCartPanel .cart-section {
-                margin:14px 0; padding:12px;
-                border:1px solid #344056; border-radius:10px;
+
+            #nexoraCartPanel .nx-cart-item {
+                display: flex;
+                gap: 12px;
+                align-items: center;
+                padding: 12px;
+                margin-bottom: 10px;
+                background: #101a2d;
+                border: 1px solid rgba(233,174,54,.18);
+                border-radius: 12px;
+            }
+
+            #nexoraCartPanel .nx-item-info {
+                flex: 1;
+                min-width: 0;
+            }
+
+            #nexoraCartPanel .nx-item-name {
+                font-weight: 700;
+                margin-bottom: 6px;
+                overflow-wrap: anywhere;
+            }
+
+            #nexoraCartPanel .nx-item-price {
+                color: #e9ae36;
+                font-size: 13px;
+            }
+
+            #nexoraCartPanel .nx-quantity {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                margin-top: 8px;
+            }
+
+            #nexoraCartPanel .nx-quantity button {
+                width: 27px;
+                height: 27px;
+                border-radius: 7px;
+                border: 1px solid #e9ae36;
+                background: transparent;
+                color: #e9ae36;
+                font-size: 17px;
+            }
+
+            #nexoraCartPanel .nx-remove {
+                background: transparent;
+                color: #ff7777;
+                border: 0;
+                font-size: 12px;
+                margin-top: 6px;
+            }
+
+            #nexoraCartPanel .nx-field {
+                margin: 12px 0;
+            }
+
+            #nexoraCartPanel .nx-field label {
+                display: block;
+                margin-bottom: 6px;
+                font-size: 13px;
+                color: #d5d9e2;
+            }
+
+            #nexoraCartPanel .nx-field input,
+            #nexoraCartPanel .nx-field select,
+            #nexoraCartPanel .nx-field textarea {
+                width: 100%;
+                padding: 12px;
+                border-radius: 9px;
+                border: 1px solid #283650;
+                background: #101a2d;
+                color: #fff;
+                outline: none;
+                font-family: inherit;
+                font-size: 14px;
+            }
+
+            #nexoraCartPanel .nx-field input:focus,
+            #nexoraCartPanel .nx-field select:focus,
+            #nexoraCartPanel .nx-field textarea:focus {
+                border-color: #e9ae36;
+            }
+
+            #nexoraCartPanel .nx-summary {
+                background: #101a2d;
+                border: 1px solid rgba(233,174,54,.25);
+                border-radius: 12px;
+                padding: 13px;
+                margin-top: 16px;
+            }
+
+            #nexoraCartPanel .nx-summary-row {
+                display: flex;
+                justify-content: space-between;
+                gap: 10px;
+                margin: 8px 0;
+                font-size: 14px;
+            }
+
+            #nexoraCartPanel .nx-grand-total {
+                color: #e9ae36;
+                font-size: 17px;
+                font-weight: 800;
+                border-top: 1px solid rgba(233,174,54,.25);
+                padding-top: 10px;
+            }
+
+            #nexoraCartPanel .nx-submit {
+                width: 100%;
+                padding: 14px;
+                border: 0;
+                border-radius: 10px;
+                margin-top: 14px;
+                background: linear-gradient(135deg,#e9ae36,#bd8120);
+                color: #070d1b;
+                font-size: 15px;
+                font-weight: 900;
+            }
+
+            #nexoraCartPanel .nx-submit:disabled {
+                opacity: .55;
+                cursor: not-allowed;
+            }
+
+            #nexoraCartPanel .nx-empty {
+                text-align: center;
+                padding: 25px 10px;
+                color: #aeb8ca;
+            }
+
+            #nexoraCartPanel .nx-shipping-note {
+                font-size: 12px;
+                color: #e9ae36;
+                margin-top: 8px;
+            }
+
+            #nexoraCartBackdrop {
+                position: fixed;
+                inset: 0;
+                background: rgba(0,0,0,.68);
+                z-index: 999998;
+                display: none;
             }
         `;
 
         document.head.appendChild(style);
 
-        const panel = createElement("div");
+        const backdrop = document.createElement("div");
+        backdrop.id = "nexoraCartBackdrop";
+
+        const panel = document.createElement("div");
         panel.id = "nexoraCartPanel";
 
         panel.innerHTML = `
-            <button id="nexoraCartClose">إغلاق ×</button>
-            <h2>سلة المشتريات</h2>
-            <div id="nexoraCartItems"></div>
-
-            <div class="cart-section">
-                <p>إجمالي المنتجات:
-                    <strong id="nexoraCartSubtotal">0 جنيه</strong>
-                </p>
+            <div class="nx-cart-head">
+                <div class="nx-cart-title">سلة المشتريات</div>
+                <button class="nx-close" id="nxCartClose">×</button>
             </div>
 
-            <h3>بيانات إتمام الطلب</h3>
+            <div id="nxCartItems"></div>
 
-            <label>اسم العميل *</label>
-            <input id="nxCustomerName" placeholder="اكتب الاسم بالكامل">
+            <div id="nxCartCheckout">
+                <div class="nx-field">
+                    <label>الاسم بالكامل</label>
+                    <input id="nxCustomerName" type="text"
+                        placeholder="اكتب اسمك">
+                </div>
 
-            <label>رقم الهاتف *</label>
-            <input id="nxCustomerPhone" type="tel" placeholder="01xxxxxxxxx">
+                <div class="nx-field">
+                    <label>رقم الهاتف</label>
+                    <input id="nxCustomerPhone" type="tel"
+                        placeholder="01xxxxxxxxx">
+                </div>
 
-            <label>المحافظة *</label>
-            <select id="nexoraCartGovernorate">
-                <option value="">اختر المحافظة</option>
-                ${GOVERNORATES.map(g =>
-                    `<option value="${g}">${g}</option>`
-                ).join("")}
-            </select>
+                <div class="nx-field">
+                    <label>المحافظة</label>
+                    <select id="nxCustomerGovernorate">
+                        <option value="">اختر المحافظة</option>
+                        ${GOVERNORATES.map(name =>
+                            `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`
+                        ).join("")}
+                    </select>
+                </div>
 
-            <label>المنطقة أو المركز</label>
-            <input id="nxCustomerArea" placeholder="المنطقة أو المركز">
+                <div class="nx-field">
+                    <label>المنطقة / المركز</label>
+                    <input id="nxCustomerArea" type="text"
+                        placeholder="المنطقة أو المركز">
+                </div>
 
-            <label>العنوان بالتفصيل *</label>
-            <textarea id="nxCustomerAddress" placeholder="اكتب العنوان بالتفصيل"></textarea>
+                <div class="nx-field">
+                    <label>العنوان بالتفصيل</label>
+                    <textarea id="nxCustomerAddress" rows="2"
+                        placeholder="اكتب عنوان التوصيل بالتفصيل"></textarea>
+                </div>
 
-            <label>ملاحظات إضافية</label>
-            <textarea id="nxCustomerNote" placeholder="اختياري"></textarea>
-
-            <div class="cart-section">
-                <p>الشحن: <strong id="nexoraCartShipping">اختر المحافظة</strong></p>
-                <p>الإجمالي شامل الشحن:
-                    <strong id="nexoraCartTotal">0 جنيه</strong>
-                </p>
+                <div class="nx-field">
+                    <label>ملاحظات إضافية (اختياري)</label>
+                    <textarea id="nxCustomerNote" rows="2"
+                        placeholder="أي تفاصيل إضافية"></textarea>
+                </div>
             </div>
 
-            <button class="cart-submit" id="nxSubmitOrder">
-                تأكيد وإرسال الطلب
+            <div class="nx-summary">
+                <div class="nx-summary-row">
+                    <span>إجمالي المنتجات</span>
+                    <strong id="nxProductsTotal">0 جنيه</strong>
+                </div>
+
+                <div class="nx-summary-row">
+                    <span>الشحن</span>
+                    <strong id="nxShippingTotal">غير محدد</strong>
+                </div>
+
+                <div class="nx-summary-row nx-grand-total">
+                    <span>الإجمالي النهائي</span>
+                    <strong id="nxGrandTotal">غير محدد</strong>
+                </div>
+
+                <div class="nx-shipping-note" id="nxShippingMessage"></div>
+            </div>
+
+            <button class="nx-submit" id="nxSubmitOrder">
+                تأكيد الطلب
             </button>
-
-            <p id="nxCartMessage"></p>
         `;
 
+        document.body.appendChild(backdrop);
         document.body.appendChild(panel);
 
-        document.getElementById("nexoraCartClose").onclick = close;
+        document.getElementById("nxCartClose")
+            .addEventListener("click", closeCart);
 
-        document.getElementById(
-            "nexoraCartGovernorate"
-        ).onchange = updateTotals;
+        backdrop.addEventListener("click", closeCart);
 
-        document.getElementById(
-            "nxSubmitOrder"
-        ).onclick = submitOrder;
+        document.getElementById("nxCustomerGovernorate")
+            .addEventListener("change", event => {
+                state.customer.governorate = event.target.value;
+                updateTotals();
+            });
+
+        document.getElementById("nxSubmitOrder")
+            .addEventListener("click", submitOrder);
+    }
+
+    function openCart() {
+        createCartUI();
+
+        document.getElementById("nexoraCartBackdrop").style.display = "block";
+        document.getElementById("nexoraCartPanel").style.display = "block";
+
+        render();
+    }
+
+    function closeCart() {
+        const backdrop = document.getElementById("nexoraCartBackdrop");
+        const panel = document.getElementById("nexoraCartPanel");
+
+        if (backdrop) backdrop.style.display = "none";
+        if (panel) panel.style.display = "none";
+    }
+
+    function renderItems() {
+        const container = document.getElementById("nxCartItems");
+        if (!container) return;
+
+        if (!state.items.length) {
+            container.innerHTML =
+                `<div class="nx-empty">السلة فارغة حاليًا</div>`;
+            return;
+        }
+
+        container.innerHTML = state.items.map(item => {
+            const product = item.product;
+            const id = escapeHTML(getProductId(product));
+
+            return `
+                <div class="nx-cart-item">
+                    <div class="nx-item-info">
+                        <div class="nx-item-name">
+                            ${escapeHTML(product.name || "منتج")}
+                        </div>
+
+                        <div class="nx-item-price">
+                            ${money(getProductPrice(product))}
+                        </div>
+
+                        <div class="nx-quantity">
+                            <button data-action="minus"
+                                data-id="${id}">−</button>
+
+                            <strong>${getItemQuantity(item)}</strong>
+
+                            <button data-action="plus"
+                                data-id="${id}">+</button>
+                        </div>
+
+                        <button class="nx-remove"
+                            data-action="remove"
+                            data-id="${id}">حذف المنتج</button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        container.querySelectorAll("button[data-action]")
+            .forEach(button => {
+                button.addEventListener("click", () => {
+                    const id = button.dataset.id;
+                    const action = button.dataset.action;
+
+                    if (action === "plus") changeQuantity(id, 1);
+                    if (action === "minus") changeQuantity(id, -1);
+                    if (action === "remove") removeProduct(id);
+                });
+            });
+    }
+       function updateTotals() {
+        const productsTotal = getCartTotal();
+        const governorate = state.customer.governorate;
+        const shipping = getShippingRate(governorate);
+
+        const productsElement =
+            document.getElementById("nxProductsTotal");
+
+        const shippingElement =
+            document.getElementById("nxShippingTotal");
+
+        const grandElement =
+            document.getElementById("nxGrandTotal");
+
+        const messageElement =
+            document.getElementById("nxShippingMessage");
+
+        if (!productsElement) return;
+
+        productsElement.textContent = money(productsTotal);
+
+        if (state.shippingLoading) {
+            shippingElement.textContent = "جارٍ التحميل...";
+            grandElement.textContent = "غير محدد";
+            messageElement.textContent = "جارٍ تحميل أسعار الشحن";
+            return;
+        }
+
+        if (!governorate) {
+            shippingElement.textContent = "اختر المحافظة";
+            grandElement.textContent = "غير محدد";
+            messageElement.textContent = "";
+            return;
+        }
+
+        if (shipping === null) {
+            shippingElement.textContent = "غير متاح";
+            grandElement.textContent = "غير محدد";
+            messageElement.textContent =
+                state.shippingError || "الشحن غير متاح لهذه المحافظة";
+            return;
+        }
+
+        shippingElement.textContent = money(shipping);
+        grandElement.textContent = money(productsTotal + shipping);
+        messageElement.textContent = "";
+    }
+
+    function render() {
+        createCartUI();
+        renderItems();
+        updateTotals();
+
+        const count = getCartCount();
+
+        document.querySelectorAll("[data-nexora-cart-count]")
+            .forEach(element => {
+                element.textContent = count;
+            });
     }
 
     async function submitOrder() {
-        if (state.isLoading) return;
-
-        const name = document.getElementById("nxCustomerName").value.trim();
-        const phone = document.getElementById("nxCustomerPhone").value.trim();
-        const governorate = document.getElementById("nexoraCartGovernorate").value;
-        const area = document.getElementById("nxCustomerArea").value.trim();
-        const address = document.getElementById("nxCustomerAddress").value.trim();
-        const note = document.getElementById("nxCustomerNote").value.trim();
-        const message = document.getElementById("nxCartMessage");
+        if (state.submitting) return;
 
         if (!state.items.length) {
-            message.textContent = "السلة فارغة";
+            alert("السلة فارغة");
             return;
         }
+
+        const name = normalizeText(
+            document.getElementById("nxCustomerName").value
+        );
+
+        const phone = normalizeText(
+            document.getElementById("nxCustomerPhone").value
+        );
+
+        const governorate = normalizeText(
+            document.getElementById("nxCustomerGovernorate").value
+        );
+
+        const area = normalizeText(
+            document.getElementById("nxCustomerArea").value
+        );
+
+        const address = normalizeText(
+            document.getElementById("nxCustomerAddress").value
+        );
+
+        const note = normalizeText(
+            document.getElementById("nxCustomerNote").value
+        );
 
         if (!name || !phone || !governorate || !address) {
-            message.textContent = "من فضلك أكمل البيانات المطلوبة";
+            alert("من فضلك أكمل الاسم ورقم الهاتف والمحافظة والعنوان");
             return;
         }
 
-        const shipping = getShippingRate(governorate);
-
-        if (shipping === null) {
-            message.textContent = "الشحن غير متاح لهذه المحافظة. راجع أسعار الشحن من المتجر.";
+        if (getShippingRate(governorate) === null) {
+            alert("سعر الشحن لهذه المحافظة غير متاح حاليًا");
             return;
         }
 
-        const slug = getStoreSlug();
+        const slug = state.slug || getStoreSlug();
 
-        state.isLoading = true;
-        message.textContent = "جاري إرسال الطلب...";
+        if (!slug) {
+            alert("تعذر تحديد رابط المتجر");
+            return;
+        }
+
+        const payload = {
+            name,
+            phone,
+            governorate,
+            area,
+            address,
+            note,
+            items: state.items.map(item => ({
+                productId: getProductId(item.product),
+                quantity: getItemQuantity(item)
+            }))
+        };
 
         const button = document.getElementById("nxSubmitOrder");
+
+        state.submitting = true;
         button.disabled = true;
+        button.textContent = "جارٍ إرسال الطلب...";
 
         try {
             const response = await fetch(
@@ -410,78 +755,71 @@
                     headers: {
                         "Content-Type": "application/json"
                     },
-                    body: JSON.stringify({
-                        name,
-                        phone,
-                        governorate,
-                        area,
-                        address,
-                        note,
-                        customer: {
-                            name,
-                            phone,
-                            governorate,
-                            area,
-                            address,
-                            note
-                        },
-                        items: state.items.map(item => ({
-                            productId: item.id,
-                            quantity: item.quantity
-                        }))
-                    })
+                    body: JSON.stringify(payload)
                 }
             );
 
             const result = await response.json();
 
-            if (!response.ok || !result.success) {
-                throw new Error(result.error || "تعذر إرسال الطلب");
+            if (!response.ok) {
+                throw new Error(
+                    result.error || result.message || "تعذر إرسال الطلب"
+                );
             }
 
             state.items = [];
             render();
 
-            message.textContent =
-                "تم إرسال طلبك بنجاح. رقم الطلب: " +
-                (result.orderId || "");
+            alert(
+                "تم إرسال طلبك بنجاح\nرقم الطلب: " +
+                (result.orderId || result.id || "تم التسجيل")
+            );
+
+            closeCart();
 
         } catch (error) {
-            message.textContent = error.message;
+            alert(error.message || "حدث خطأ أثناء إرسال الطلب");
         } finally {
-            state.isLoading = false;
-            button.disabled = false;
+            state.submitting = false;
+
+            const submitButton =
+                document.getElementById("nxSubmitOrder");
+
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.textContent = "تأكيد الطلب";
+            }
         }
     }
 
-    function render() {
-        createCartUI();
-
-        const container = document.getElementById("nexoraCartItems");
-
-        renderItems(container);
-
-        document.getElementById(
-            "nexoraCartSubtotal"
-        ).textContent = formatMoney(getCartTotal());
-
-        updateTotals();
-    }
-
     async function init() {
-        await loadShippingRates();
+        state.slug = getStoreSlug();
+
         createCartUI();
+
+        await loadShippingRates();
+
         render();
     }
 
     window.NEXORA_CART = {
-        add,
-        open,
-        close,
-        render,
-        refreshShipping: loadShippingRates
+        add: addProduct,
+        open: openCart,
+        close: closeCart,
+        render: render,
+        refreshShipping: async function () {
+            await loadShippingRates();
+            render();
+        },
+        getItems: function () {
+            return state.items;
+        }
     };
 
-    init();
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+    } else {
+        init();
+    }
 
 })();
