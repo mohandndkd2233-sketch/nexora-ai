@@ -33,6 +33,19 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
 - Support chat and AI mode exist, but a prior live test returned a merchant-authentication failure. Re-test the complete auth path; do not claim support is production-ready until it passes.
 - Smart Assistant code checkpoint (11 Dec 2026): Guardian dashboard metrics, delayed/incomplete/possible-duplicate order checks, inventory alerts/stock-cover estimates, repeat-customer counts, governorate demand, a simple revenue baseline and Daily Briefing are implemented in the active main-app assistant file. WhatsApp parser now preserves explicit variants and review UI suggests exact catalog matches without silently changing prices. Device-local Business Memory notes and paused Automation Center drafts exist. Smart Actions remain read-only plan/preview only; no AI write endpoint, server authorization/idempotency/audit pipeline, cloud memory or live automation execution exists yet. These are code changes only and need production tests.
 
+## Support center implementation checkpoint — 11 Dec 2026
+- Main app commits:
+  - 29f30018 — expanded index.html with knowledge base, FAQ, chat, tickets, diagnostics, updates and feedback.
+  - 77c92d2f — responsive navy/cyan/gold Help & Support styling in style.css.
+  - 5493ec22 — support.js handles searchable articles, authenticated chat, merchant tickets, feedback, diagnostics and ticket rendering with textContent.
+- Store API commits:
+  - ceed79a9 — merchant ticket create/list and owner ticket list/update endpoints.
+  - 2d3d6923 — owner-only support feedback review endpoint.
+  - 6d77fd81 — version marker bumped to 2.5.0 / NX-STORE-API-009.
+- Static checks passed: active JS syntax; unique HTML IDs; all support JS DOM references exist; support API route presence; merchant UID filtering; owner authorization checks; CSS brace balance.
+- Not deployed / not live-tested. Owner dashboard UI still needs wiring to the new owner support endpoints; its source repository is not currently among the connected GitHub repositories.
+- Support diagnostics are intentionally limited to Firebase client readiness, current sign-in state and Store API health. They do not inspect private merchant data.
+
 ## Immediate next actions
 1. Publish/deploy the latest main-app commits and test Finance, Reports, Customers and Invoices in a real active merchant session.
 2. Audit finance/report calculations against real data: unpaid/paid/cancelled invoices, expense dates, unknown product costs, discounts, shipping and date ranges.
