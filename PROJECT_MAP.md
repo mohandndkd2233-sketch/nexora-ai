@@ -185,5 +185,7 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 10. Add and verify abuse protection for public checkout (rate limiting or equivalent) before exposing the public order endpoint broadly.
 11. Add per-merchant AI usage limits/rate controls to protect the no-surprise-cost requirement.
 12. Review the deployed image-service worker source and verify that upload/delete operations are bound to the authenticated merchant.
+13. Decide and implement the stock deduction/reservation rule for manual and WhatsApp-approved orders; only public storefront checkout currently decrements stock.
+14. Define order-edit behavior for linked invoices, especially paid invoices; current order editing does not automatically reconcile an existing invoice.
 
-**Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified.
+**Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified. Public checkout currently decrements stock transactionally; manual and AI-approved orders do not yet adjust stock. Editing an order does not automatically update its linked invoice, so these behaviors require a product decision and implementation before claiming full inventory/financial consistency.
