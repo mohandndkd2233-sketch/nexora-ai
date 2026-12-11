@@ -14,18 +14,18 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Owner/new merchant separation tested; old merchant UID and data preserved.
 
 ## B. Business modules
-- [x] Dashboard and navigation.
+- [x] Dashboard and navigation, including invoice/report shortcut wiring and clear order-value labels.
 - [x] Orders: create, edit/status flow, multi-product data and cloud sync.
 - [x] Products and inventory.
 - [x] Permanent product image upload service (8 MB current limit).
 - [x] Invoices: create from orders, list/status/print foundation.
-- [x] Customer profiles derived from orders, including cross-format Egyptian phone normalization and cloud refresh.
+- [x] Customer profiles derived from orders, including Egyptian 0020/+20/local phone normalization and cloud refresh.
 - [x] Customer order links and merchant store settings.
 - [x] Public storefront, cart and checkout.
 - [x] Transactional stock decrement after successful storefront order.
 - [x] Expense recording in Firestore, scoped by merchant UID.
 - [x] Reports and analytics foundation.
-- [ ] Finance and reports: final live-data audit remains open; code review corrections committed (business-date filtering, frozen item-cost snapshots, and missing-cost visibility).
+- [ ] Finance and reports: final live-data audit remains open; code review corrections committed (business-date filtering, frozen item-cost snapshots, explicit unknown-cost handling, and clearer paid-vs-order-value labels).
 
 ## C. AI foundations
 - [x] AI Worker with authenticated merchant access.
@@ -82,9 +82,13 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Merchant UID isolation rules.
 - [x] Owner authorization separated from merchant membership.
 - [ ] Test two-merchant isolation across every collection and API route.
-- [ ] Audit owner actions and audit-log failure behavior.
+- [x] Owner account-status and support-ticket changes commit atomically with their audit records.
+- [ ] Verify owner audit records and failure handling in live tests.
 - [ ] Test finance calculations for unpaid invoices, cancelled orders, unknown costs, discounts and shipping against real merchant data (code corrections alone do not close this test).
 - [ ] Test backup and restore, not just backup creation.
+- [ ] Add/verify abuse protection for public checkout before broad exposure.
+- [ ] Add/verify per-merchant AI usage limits to protect the no-surprise-cost requirement.
+- [ ] Review image-service Worker source and confirm upload/delete operations enforce merchant ownership.
 - [ ] Final production regression test and release checklist.
 
 ## Explicit exclusions
