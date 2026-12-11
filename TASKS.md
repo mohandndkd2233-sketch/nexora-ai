@@ -19,13 +19,13 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Products and inventory.
 - [x] Permanent product image upload service (8 MB current limit).
 - [x] Invoices: create from orders, list/status/print foundation.
-- [x] Customer profiles derived from orders.
+- [x] Customer profiles derived from orders, including cross-format Egyptian phone normalization and cloud refresh.
 - [x] Customer order links and merchant store settings.
 - [x] Public storefront, cart and checkout.
 - [x] Transactional stock decrement after successful storefront order.
 - [x] Expense recording in Firestore, scoped by merchant UID.
 - [x] Reports and analytics foundation.
-- [ ] Finance and reports: audit edge cases and reconcile formulas against real merchant data.
+- [ ] Finance and reports: final live-data audit remains open; code review corrections committed (business-date filtering, frozen item-cost snapshots, and missing-cost visibility).
 
 ## C. AI foundations
 - [x] AI Worker with authenticated merchant access.
@@ -77,7 +77,7 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Owner authorization separated from merchant membership.
 - [ ] Test two-merchant isolation across every collection and API route.
 - [ ] Audit owner actions and audit-log failure behavior.
-- [ ] Test finance calculations for unpaid invoices, cancelled orders, unknown costs, discounts and shipping.
+- [ ] Test finance calculations for unpaid invoices, cancelled orders, unknown costs, discounts and shipping against real merchant data (code corrections alone do not close this test).
 - [ ] Test backup and restore, not just backup creation.
 - [ ] Final production regression test and release checklist.
 
