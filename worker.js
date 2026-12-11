@@ -433,6 +433,10 @@ function normalizeOrder(order) {
               typeof product?.name === "string"
                 ? product.name.trim()
                 : "",
+            variant:
+              typeof product?.variant === "string"
+                ? product.variant.trim()
+                : "",
             quantity,
             unitPrice
           };
@@ -824,6 +828,7 @@ export default {
       "products": [
         {
           "name": "",
+          "variant": "",
           "quantity": null,
           "unitPrice": null
         }
@@ -848,6 +853,7 @@ export default {
 - لا تخترع أي معلومة.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - لا تخترع الكمية أو السعر.
+- استخرج اللون أو المقاس أو النوع كـ variant فقط إذا ذُكر صراحة، ولا تخترعه؛ وإلا اتركه فارغًا.
 - استخدم null عند عدم معرفة رقم.
 - لا تحسب الإجمالي.
 - تجاهل رسائل المتابعة غير المتعلقة بالطلب.
