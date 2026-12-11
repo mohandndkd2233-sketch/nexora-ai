@@ -40,16 +40,17 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 ## D. Final section 1 — Smart Assistant
 - [x] Business Brain read-only starting point.
 - [x] WhatsApp/order extraction starting point.
-- [ ] WhatsApp Intelligence: multiple customer/order separation, variants, product matching, conflicts and clarification.
-- [ ] Profit Guardian with transparent costs, expenses and margin warnings.
-- [ ] Order Guardian for incomplete, duplicate-looking and delayed orders.
-- [ ] Smart Inventory for low stock, slow movers and reorder suggestions.
-- [ ] Customer Intelligence and tenant-scoped Business Memory.
-- [ ] Governorate Intelligence based on sufficient delivery/sales data.
-- [ ] Smart Forecast with assumptions and confidence limits.
-- [ ] Daily Briefing.
-- [ ] Smart Actions with structured preview, explicit confirmation, server authorization, idempotency and audit log.
-- [ ] Automation Center with merchant-defined rules, pause/resume and execution history.
+- [ ] WhatsApp Intelligence: code now extracts explicit variants, separates multiple orders, flags missing fields, and suggests exact catalog matches with stock/price for human review; live test and conflict handling remain.
+- [ ] Profit Guardian: code calculates collected revenue, known item costs, recorded expenses and unknown-cost counts; margin completeness and live-data validation remain.
+- [ ] Order Guardian: code flags incomplete, delayed and possible duplicate-looking orders; verify thresholds and false-positive behavior on live data.
+- [ ] Smart Inventory: code calculates low-stock alerts and approximate stock-cover days from recent non-cancelled order lines; slow-mover/reorder recommendations need more validation.
+- [ ] Customer Intelligence: code counts repeat purchasing from merchant orders; cloud Business Memory and customer preferences/service notes remain unimplemented.
+- [ ] Governorate Intelligence: code summarizes recent order demand by recorded governorate; delivery/shipping performance analysis remains.
+- [ ] Smart Forecast: code provides a clearly labeled simple collected-revenue baseline; confidence bands, seasonality and stock forecasts remain.
+- [ ] Daily Briefing: code generates a priority summary from Guardian metrics; scheduled delivery/automatic daily generation remains.
+- [ ] Smart Actions: read-only plan/preview prompt exists; actual writes remain disabled until server authorization, idempotency, explicit confirmation and audit logging are implemented.
+- [ ] Business Memory: device-local merchant-scoped notes are implemented; cloud sync, inspect/edit controls and cross-device continuity remain.
+- [ ] Automation Center: device-local paused rule drafts are implemented; server execution, pause/resume controls and execution history remain.
 - [ ] Confirm no AI action writes directly from model output; all writes pass server-side validation.
 
 ## E. Final section 2 — Help & Support
