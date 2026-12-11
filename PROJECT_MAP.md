@@ -139,7 +139,7 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 2. Main app sends Firebase ID token to Store API.
 3. API derives UID from the verified token, checks active account, and stores ticket under supportTickets.
 4. Merchant list endpoint filters by that UID only.
-5. Owner-only endpoints allow the authorized owner to review tickets, change status and send a reply; these routes are implemented in Store API but owner dashboard UI integration is still pending.
+5. Owner-only endpoints allow the authorized owner to review tickets, change status and send a reply. The owner dashboard UI is implemented in owner/index.html and owner.html and is wired through owner/app.js; live verification remains pending.
 
 ### AI support chat
 1. Main app sends the merchant's Firebase ID token and support message to AI Worker.
@@ -169,7 +169,7 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 - AI engine: nexora-ai repo → Cloudflare Worker nexora-ai-engine using Wrangler.
 - Store API: nexora-store-api repo → Cloudflare Worker nexora-store-api using Wrangler.
 - Storefront: nexora-ai/storefront/ → Cloudflare Worker nexora-storefront.
-- Owner console: separate Cloudflare Pages deployment; its source repo is not in the currently connected GitHub repository set.
+- Owner console: separate Cloudflare Pages deployment; its source files are in the main app repository at owner/index.html, owner.html, owner/app.js and owner/style.css.
 - A GitHub commit is not a production deployment. Confirm the active Cloudflare deployment/version after each publish.
 
 ### Open production checks
