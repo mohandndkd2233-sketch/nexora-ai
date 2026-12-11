@@ -86,9 +86,11 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [ ] Verify owner audit records and failure handling in live tests.
 - [ ] Test finance calculations for unpaid invoices, cancelled orders, unknown costs, discounts and shipping against real merchant data (code corrections alone do not close this test).
 - [ ] Test backup and restore, not just backup creation.
-- [ ] Add/verify abuse protection for public checkout before broad exposure.
+- [ ] Add/verify abuse protection and idempotency for public checkout before broad exposure.
 - [ ] Add/verify per-merchant AI usage limits to protect the no-surprise-cost requirement.
 - [ ] Review image-service Worker source and confirm upload/delete operations enforce merchant ownership.
+- [ ] Decide and implement stock deduction/reservation for manual and WhatsApp-approved orders (currently only public checkout decrements stock transactionally).
+- [ ] Define order-edit behavior for linked pending/paid invoices; current edits do not automatically reconcile existing invoices.
 - [ ] Final production regression test and release checklist.
 
 ## Explicit exclusions
