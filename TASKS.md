@@ -54,11 +54,21 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [ ] Confirm no AI action writes directly from model output; all writes pass server-side validation.
 
 ## E. Final section 2 — Help & Support
+- [x] Searchable help center and FAQ UI added to the merchant app.
+- [x] AI support chat integrated into the help center.
+- [x] Merchant support ticket create/list API with authenticated UID scoping.
+- [x] Owner-only ticket list/status/reply and feedback review API routes.
+- [x] Merchant support feedback form and persistence API.
+- [x] Safe connection diagnostics for Firebase client and Store API health.
+- [ ] Connect owner dashboard UI to owner support endpoints (owner dashboard source repository is not currently connected).
+- [ ] Deploy main app and Store API support changes; verify real active-merchant flows.
+- [ ] Test ticket privacy, owner replies/status changes and feedback across two merchants.
+- [ ] Verify support AI flow and mobile/desktop UI in production.
 - [x] Support chat UI foundation.
 - [x] Support AI mode with anti-fabrication and no-secrets rules.
-- [ ] Build grounded FAQ / searchable help articles for every active module.
-- [ ] Add safe, simple diagnostic steps for common login, order, stock, invoice, storefront and AI errors.
-- [ ] Add clear escalation when the system cannot verify a fix.
+- [x] Build grounded FAQ / searchable help articles for active modules (searchable knowledge base and FAQ UI committed; article coverage expansion remains ongoing).
+- [x] Add safe connection diagnostics for sign-in state, Firebase client readiness and Store API health; deeper issue-specific diagnosis remains.
+- [x] Add technical support ticket creation and merchant ticket history; live owner response workflow still needs verification.
 - [ ] Verify Firebase token → AI Worker → Store API merchant check in production.
 - [ ] Test support on phone and desktop with active merchant accounts.
 
