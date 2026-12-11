@@ -19,7 +19,7 @@
 | Merchant web app | mohandndkd2233-sketch/NEXORA- | Main RTL dashboard, login, orders, products, customers, invoices, finance, reports, customer links, assistant and help center |
 | AI engine + storefront | mohandndkd2233-sketch/nexora-ai | worker.js, wrangler.jsonc, public storefront source under /storefront, canonical project docs |
 | Store API | mohandndkd2233-sketch/nexora-store-api | Authenticated merchant APIs, store profile, public checkout, stock transactions, owner APIs and support ticket APIs |
-| Owner dashboard | https://nexora-owner-control.pages.dev/ | Separate owner access, merchant activation/suspension; owner UI source is not present in the currently connected GitHub repositories |
+| Owner dashboard | https://nexora-owner-control.pages.dev/ | Separate owner access, merchant activation/suspension and support inbox; owner UI is in the main repo under owner/index.html, owner.html, owner/app.js and owner/style.css |
 | Main Pages app | https://nexora-7pe.pages.dev/ | Merchant web app deployment |
 | AI Worker | https://nexora-ai-engine.am9227862.workers.dev/ | AI order extraction, Business Brain and support chat |
 | Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.0 / NX-STORE-API-009 in GitHub, deployment not yet confirmed |
