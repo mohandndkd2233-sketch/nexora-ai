@@ -594,7 +594,12 @@ export default {
         authStatus: merchantCheck.status,
         authReason: typeof merchantData?.error === "string"
           ? merchantData.error
-          : "Store API did not confirm an authenticated merchant"
+          : "Store API did not confirm an authenticated merchant",
+        authResponseType: merchantCheck.headers.get("Content-Type") || "unknown",
+        authResponseKeys: merchantData && typeof merchantData === "object"
+          ? Object.keys(merchantData).slice(0, 10)
+          : [],
+        authResponseStatusText: merchantCheck.statusText || ""
       }, merchantCheck.status === 403 ? 403 : 401);
     }
 
