@@ -140,32 +140,14 @@ The assistant is the merchant's operational business brain, not just a generic c
 ## 7. Final section B — Help & Support
 
 **Implementation checkpoint — 11 December 2026 (GitHub code only; not deployed or live-verified):**
-- The merchant app now has a complete Help & Support layout: searchable knowledge articles for active modules, FAQs, AI support chat, technical ticket form/list, safe connection diagnostics, product update notes and feedback rating.
-- support.js keeps chat history in page memory only, resets it on account changes, uses the authenticated Firebase ID token for ticket/feedback APIs, and renders ticket content with textContent.
-- Store API v2.5.0 (NX-STORE-API-009) now provides merchant ticket creation/listing and feedback submission. Ticket records are scoped by authenticated userId; only active merchants may use them.
-- Owner-only API routes list support tickets and feedback and allow the owner to set ticket status (new, in_progress, resolved) and send a reply. Owner routes use the existing server-side owner verification. Updates are written to the owner audit log.
-- Diagnostics check only sign-in state, Firebase client initialization and Store API health; they do not read or expose merchant business records.
-- Knowledge articles and product notes are grounded in the current project implementation. They are not yet remotely managed/published from the owner console.
-- **Remaining before production-ready:** verify the owner dashboard UI against the new owner support endpoints; deploy the updated main app and Store API; verify merchant token → Store API ticket flow and AI Worker support flow in a real active session; test two-merchant isolation, mobile layout, ticket replies and failure states. Do not call the section production-verified yet.
-
-Deliver an in-app support center for merchants:
-- Searchable FAQ / knowledge base covering login and approval, orders, products and stock, invoices, expenses, reports, customer links, storefront checkout and AI.
-- Arabic step-by-step support chat grounded in the actual product documentation and current feature map.
-- Ask for the exact visible error or a redacted screenshot when needed; never request secrets or full customer payment data.
-- Distinguish confirmed steps from hypotheses. Never invent settings, buttons or system diagnostics.
-- Safe diagnostic flow for common failures (session, active account, network, Store API, AI Worker) with clear escalation to a human/system owner when needed.
-- Conversation reset and useful support history; protect privacy and scope any stored context to the merchant.
-- Test the complete browser → Firebase token → AI Worker → Store API merchant verification path before marking the assistant online.
-
-
-Deliver an in-app support center for merchants:
-- Searchable FAQ / knowledge base covering login and approval, orders, products and stock, invoices, expenses, reports, customer links, storefront checkout and AI.
-- Arabic step-by-step support chat grounded in the actual product documentation and current feature map.
-- Ask for the exact visible error or a redacted screenshot when needed; never request secrets or full customer payment data.
-- Distinguish confirmed steps from hypotheses. Never invent settings, buttons or system diagnostics.
-- Safe diagnostic flow for common failures (session, active account, network, Store API, AI Worker) with clear escalation to a human/system owner when needed.
-- Conversation reset and useful support history; protect privacy and scope any stored context to the merchant.
-- Test the complete browser → Firebase token → AI Worker → Store API merchant verification path before marking the assistant online.
+- Merchant help center: searchable knowledge base, FAQs, AI support chat, technical ticket form/history, safe connection diagnostics, product notes and feedback form.
+- support.js keeps chat history in page memory, resets it on account changes, uses Firebase ID tokens for ticket/feedback APIs, and renders ticket content with textContent.
+- Store API v2.5.0 (NX-STORE-API-009) supports merchant ticket creation/listing and feedback submission. The API derives userId from the verified token and only permits active merchants.
+- Owner-only API routes list tickets and feedback and let the owner set ticket status (new, in_progress, resolved) and send a reply. Owner actions are added to ownerAuditLogs.
+- Both owner entry points (owner/index.html and owner.html) now include the support inbox and feedback review UI, wired through owner/app.js and owner/style.css.
+- Diagnostics check only current sign-in, Firebase client initialization and Store API health. They do not inspect merchant business records.
+- Knowledge articles and product notes are grounded in current implementation but are static content; remote article publishing is not implemented.
+- **Remaining:** deploy main app, owner Pages and Store API changes; test merchant ticket create/list, owner reply/status update, feedback, AI support authentication, two-merchant privacy, phone/desktop layout and error states. Do not mark production-ready until these tests pass.
 
 ## 8. Final quality and release checklist
 
