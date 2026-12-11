@@ -669,9 +669,62 @@ export default {
       }
 
       if (mode === "business") {
-        const rawContext = body?.context && typeof body.context === "object"
-          ? JSON.stringify(body.context).slice(0, 10000)
-          : "{}";
+        const sourceContext = body?.context && typeof body.context === "object"
+          ? body.context
+          : {};
+        const sourceIntelligence = sourceContext.intelligence && typeof sourceContext.intelligence === "object"
+          ? sourceContext.intelligence
+          : {};
+        const safeContext = {
+          generatedAt: String(sourceContext.generatedAt || "").slice(0, 40),
+          refreshStatus: sourceContext.refreshStatus && typeof sourceContext.refreshStatus === "object"
+            ? {
+                attempted: Number(sourceContext.refreshStatus.attempted) || 0,
+                failures: Number(sourceContext.refreshStatus.failures) || 0
+              }
+            : null,
+          businessMemory: Array.isArray(sourceContext.businessMemory)
+            ? sourceContext.businessMemory.slice(0, 15).map(item => String(item).slice(0, 220))
+            : [],
+          totals: sourceContext.totals && typeof sourceContext.totals === "object"
+            ? sourceContext.totals
+            : {},
+          mostOrderedProducts: Array.isArray(sourceContext.mostOrderedProducts)
+            ? sourceContext.mostOrderedProducts.slice(0, 8)
+            : [],
+          intelligence: {
+            recentOrders30Days: Number(sourceIntelligence.recentOrders30Days) || 0,
+            delayedProcessingOrders: Array.isArray(sourceIntelligence.delayedProcessingOrders)
+              ? sourceIntelligence.delayedProcessingOrders.slice(0, 10)
+              : [],
+            incompleteOrdersCount: Number(sourceIntelligence.incompleteOrdersCount) || 0,
+            possibleDuplicateOrders: Array.isArray(sourceIntelligence.possibleDuplicateOrders)
+              ? sourceIntelligence.possibleDuplicateOrders.slice(0, 8)
+              : [],
+            governorateDemand30Days: Array.isArray(sourceIntelligence.governorateDemand30Days)
+              ? sourceIntelligence.governorateDemand30Days.slice(0, 8)
+              : [],
+            repeatCustomers: Array.isArray(sourceIntelligence.repeatCustomers)
+              ? sourceIntelligence.repeatCustomers.slice(0, 8)
+              : [],
+            inventoryAlerts: Array.isArray(sourceIntelligence.inventoryAlerts)
+              ? sourceIntelligence.inventoryAlerts.slice(0, 15)
+              : [],
+            profitMarginAlerts: Array.isArray(sourceIntelligence.profitMarginAlerts)
+              ? sourceIntelligence.profitMarginAlerts.slice(0, 10)
+              : [],
+            slowMovingStock: Array.isArray(sourceIntelligence.slowMovingStock)
+              ? sourceIntelligence.slowMovingStock.slice(0, 10)
+              : [],
+            collectedRevenueDailyAverage30Days: sourceIntelligence.collectedRevenueDailyAverage30Days ?? null,
+            cautiousCollectedRevenueEstimateNext30Days: sourceIntelligence.cautiousCollectedRevenueEstimateNext30Days ?? null,
+            forecastNote: String(sourceIntelligence.forecastNote || "").slice(0, 240)
+          },
+          inventory: Array.isArray(sourceContext.inventory)
+            ? sourceContext.inventory.slice(0, 20)
+            : []
+        };
+        const rawContext = JSON.stringify(safeContext);
         const businessMessages = [
           {
             role: "system",
