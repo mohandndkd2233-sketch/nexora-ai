@@ -705,22 +705,27 @@ export default {
             delayedProcessingOrders: Array.isArray(sourceIntelligence.delayedProcessingOrders)
               ? sourceIntelligence.delayedProcessingOrders.slice(0, 10)
               : [],
+            delayedProcessingOrdersCount: Number(sourceIntelligence.delayedProcessingOrdersCount) || 0,
             incompleteOrdersCount: Number(sourceIntelligence.incompleteOrdersCount) || 0,
             possibleDuplicateOrders: Array.isArray(sourceIntelligence.possibleDuplicateOrders)
               ? sourceIntelligence.possibleDuplicateOrders.slice(0, 8)
               : [],
+            possibleDuplicateOrdersCount: Number(sourceIntelligence.possibleDuplicateOrdersCount) || 0,
             governorateDemand30Days: Array.isArray(sourceIntelligence.governorateDemand30Days)
               ? sourceIntelligence.governorateDemand30Days.slice(0, 8)
               : [],
             repeatCustomers: Array.isArray(sourceIntelligence.repeatCustomers)
               ? sourceIntelligence.repeatCustomers.slice(0, 8)
               : [],
+            repeatCustomersCount: Number(sourceIntelligence.repeatCustomersCount) || 0,
             inventoryAlerts: Array.isArray(sourceIntelligence.inventoryAlerts)
               ? sourceIntelligence.inventoryAlerts.slice(0, 15)
               : [],
+            inventoryAlertsCount: Number(sourceIntelligence.inventoryAlertsCount) || 0,
             profitMarginAlerts: Array.isArray(sourceIntelligence.profitMarginAlerts)
               ? sourceIntelligence.profitMarginAlerts.slice(0, 10)
               : [],
+            profitMarginAlertsCount: Number(sourceIntelligence.profitMarginAlertsCount) || 0,
             slowMovingStock: Array.isArray(sourceIntelligence.slowMovingStock)
               ? sourceIntelligence.slowMovingStock.slice(0, 10)
               : [],
