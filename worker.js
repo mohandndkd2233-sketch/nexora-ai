@@ -585,6 +585,13 @@ export default {
       });
     } catch (_) {}
 
+    let storeApiRootData = null;
+    try {
+      if (storeApiRootCheck) {
+        storeApiRootData = await storeApiRootCheck.clone().json();
+      }
+    } catch (_) {}
+
     let merchantCheck;
     try {
       merchantCheck = await fetch(
@@ -612,6 +619,11 @@ export default {
       merchantData = await merchantCheck.json();
     } catch (_) {}
 
+    let authResponseBody = "";
+    try {
+      authResponseBody = (await merchantCheck.clone().text()).slice(0, 180);
+    } catch (_) {}
+
     if (!merchantCheck.ok || !merchantData?.authenticated) {
       return json({
         error: "Merchant authentication check failed",
@@ -629,7 +641,10 @@ export default {
         authResponseRay: merchantCheck.headers.get("CF-Ray") || "unavailable",
         storeApiRootStatus: storeApiRootCheck?.status || 0,
         storeApiRootType: storeApiRootCheck?.headers.get("Content-Type") || "unavailable",
-        storeApiRootUrl: storeApiRootCheck?.url || ""
+        storeApiRootUrl: storeApiRootCheck?.url || "",
+        storeApiRootService: storeApiRootData?.service || "unknown",
+        storeApiRootVersion: storeApiRootData?.version || "unknown",
+        authResponseBody
       }, merchantCheck.status === 403 ? 403 : 401);
     }
 
