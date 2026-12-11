@@ -207,6 +207,34 @@ function cleanLocationText(text) {
 // 6. فصل المحافظة عن العنوان
 // =====================================
 
+function preserveDeliveryArea(order, message) {
+  const source = String(message || "");
+  const match = source.match(/(?:التوصيل|الشحن)\s*(?:إلى|الى)?\s*([^،,.;]+)/i);
+
+  if (!match) return order;
+
+  const deliveryText = String(match[1] || "").replace(/^ل+/, "").trim();
+  const governorate = findGovernorate(deliveryText);
+  if (!governorate) return order;
+
+  const area = cleanLocationText(
+    removeGovernorateFromText(deliveryText, governorate)
+  ).replace(/^ل+/, "").trim();
+
+  if (!area) return order;
+
+  const existingAddress = String(order.address || "").trim();
+  const addressParts = [area, existingAddress].filter(Boolean);
+  const uniqueParts = [...new Set(addressParts)];
+
+  return {
+    ...order,
+    governorate: String(order.governorate || "").trim() || governorate.name,
+    address: uniqueParts.join(" - ")
+  };
+}
+
+
 function extractGovernorateAndAddress(order) {
   const governorateText =
     typeof order.governorate === "string"
@@ -1182,7 +1210,7 @@ export default {
 
       try {
         orders = extractedOrders.map(order =>
-          normalizeOrder(order)
+          normalizeOrder(preserveDeliveryArea(order, message))
         );
 
       } catch (error) {
