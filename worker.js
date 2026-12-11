@@ -213,7 +213,11 @@ function preserveDeliveryArea(order, message) {
 
   if (!match) return order;
 
-  const deliveryText = String(match[1] || "").replace(/^ل+/, "").trim();
+  const deliveryText = String(match[1] || "")
+    .trim()
+    .replace(/^لل(?=[^ا])/, "ال")
+    .replace(/^ل(?=ال)/, "")
+    .trim();
   const governorate = findGovernorate(deliveryText);
   if (!governorate) return order;
 
