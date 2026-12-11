@@ -564,6 +564,38 @@ export default {
       }, 405);
     }
 
+    // Require an authenticated, active NEXORA merchant before using paid AI resources.
+    const authorization = request.headers.get("Authorization") || "";
+    if (!authorization.startsWith("Bearer ")) {
+      return json({ error: "Authentication required" }, 401);
+    }
+
+    let merchantCheck;
+    try {
+      merchantCheck = await fetch(
+        "https://nexora-store-api.am9227862.workers.dev/merchant/me",
+        {
+          method: "GET",
+          headers: { "Authorization": authorization }
+        }
+      );
+    } catch (_) {
+      return json({ error: "Authentication service unavailable" }, 503);
+    }
+
+    let merchantData = null;
+    try {
+      merchantData = await merchantCheck.json();
+    } catch (_) {}
+
+    if (!merchantCheck.ok || !merchantData?.authenticated) {
+      return json({ error: "Invalid or expired login" }, 401);
+    }
+
+    if (merchantData.merchant?.status !== "active") {
+      return json({ error: "Active merchant account required" }, 403);
+    }
+
     if (!env.AI) {
       return json({
         error: "Workers AI binding is not configured",
@@ -576,7 +608,15 @@ export default {
       // قراءة الرسالة
       let body;
 
+      const contentLength = Number(request.headers.get("Content-Length") || 0);
+      if (contentLength > 20000) {
+        return json({ error: "Request is too large" }, 413);
+      }
+
       const rawBody = await request.text();
+      if (rawBody.length > 20000) {
+        return json({ error: "Request is too large" }, 413);
+      }
 
       if (!rawBody.trim()) {
         return json({
@@ -592,8 +632,6 @@ export default {
         return json({
           error: "Request body is not valid JSON",
           stage: "REQUEST_BODY",
-          receivedBody: rawBody.slice(0, 500),
-          details: String(error.message || error)
         }, 400);
       }
 
@@ -709,7 +747,6 @@ export default {
         return json({
           error: "Could not connect to Workers AI",
           stage: "AI_REQUEST",
-          details: String(error.message || error)
         }, 502);
       }
 
@@ -757,7 +794,6 @@ export default {
           error: "Granite response could not be parsed",
           stage: "JSON_PARSE",
           details: String(error.message || error),
-          responsePreview: output.slice(0, 2000)
         }, 502);
       }
 
