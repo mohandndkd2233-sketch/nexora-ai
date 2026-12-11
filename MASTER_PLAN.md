@@ -79,7 +79,7 @@ The active merchant app uses Firebase compat SDK 10.12.2. Some modular SDK 13.4 
 - Invoice status and printing/export flows exist.
 - Finance section records expenses in Firestore under the authenticated merchant UID, with a user-scoped local cache.
 - Finance revenue uses paid invoices. Reports distinguish collected revenue from order totals and label profit as estimated when cost data is incomplete.
-- Finance and reports are implemented but still require a final calculation and edge-case audit before being called fully verified.
+- Code review improvements committed: reports now filter by the business date before record-creation timestamps, read frozen `costUnit` values from canonical order `items`, and expose the count of sold units with unknown purchase cost. Customer refresh now reloads cloud orders; Egyptian phone formats with `0`, `20`, or `0020` prefixes are normalized for grouping; last-order date no longer changes merely because an old order was edited. Finance defaults to the device's local calendar date and formats currency using Arabic locale. These changes passed JavaScript syntax checks. Finance/report calculations still require a live-data audit for unpaid invoices, cancellations, discounts, shipping and unknown costs before the modules can be marked fully verified.
 
 ### Customers and storefront
 - Customer profiles are derived from the merchant's saved orders.
