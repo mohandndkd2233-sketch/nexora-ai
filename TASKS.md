@@ -67,6 +67,7 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Dashboard Products and Finance shortcuts enabled.
 - [x] Stale dashboard "coming soon" AI copy corrected.
 - [x] Keyboard focus-visible and reduced-motion polish.
+- [x] Removed the obsolete Android APK workflow to keep the project web-only.
 - [ ] Full visual smoke test on phone and desktop.
 - [ ] Check all forms, tables, dialogs, navigation and empty/error states.
 - [ ] Check contrast, long Arabic text wrapping and responsive storefront checkout.
