@@ -51,7 +51,7 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
 1. Publish/deploy the latest main-app commits and test Finance, Reports, Customers and Invoices in a real active merchant session.
 2. Audit finance/report calculations against real data: unpaid/paid/cancelled invoices, expense dates, unknown product costs, discounts, shipping and date ranges.
 3. Verify invoice print/PDF/Excel and customer history/refresh on phone and desktop.
-4. Complete the support knowledge base and live authenticated support test.
+4. Deploy and live-test the completed Help & Support center, including merchant ticket privacy, owner inbox/replies, feedback and AI support authentication.
 5. Finish Smart Assistant: validate all Guardian calculations against real data; add robust conflict handling and live WhatsApp tests; implement cloud Business Memory; then build server-authorized Smart Actions with idempotency, preview/confirmation and audit logging before any write is enabled. Automation remains paused until that infrastructure exists.
 6. Update MASTER_PLAN.md and TASKS.md after each real test.
 
