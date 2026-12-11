@@ -43,7 +43,8 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
   - 2d3d6923 — owner-only support feedback review endpoint.
   - 6d77fd81 — version marker bumped to 2.5.0 / NX-STORE-API-009.
 - Static checks passed: active JS syntax; unique HTML IDs; all support JS DOM references exist; support API route presence; merchant UID filtering; owner authorization checks; CSS brace balance.
-- Not deployed / not live-tested. Owner dashboard UI still needs wiring to the new owner support endpoints; its source repository is not currently among the connected GitHub repositories.
+- Owner dashboard UI commits: 17f884de (owner/index.html), e5d03d5e (owner.html), 4370c2f6 (owner/app.js), 40657a9f (owner/style.css). Both entry points now show the support inbox and feedback review UI.
+- Not deployed / not live-tested. Verify owner ticket listing, status/reply updates and feedback after deploying the Store API and owner Pages app.
 - Support diagnostics are intentionally limited to Firebase client readiness, current sign-in state and Store API health. They do not inspect private merchant data.
 
 ## Immediate next actions
