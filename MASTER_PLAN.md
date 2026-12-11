@@ -146,7 +146,7 @@ The assistant is the merchant's operational business brain, not just a generic c
 - Owner-only API routes list support tickets and feedback and allow the owner to set ticket status (new, in_progress, resolved) and send a reply. Owner routes use the existing server-side owner verification. Updates are written to the owner audit log.
 - Diagnostics check only sign-in state, Firebase client initialization and Store API health; they do not read or expose merchant business records.
 - Knowledge articles and product notes are grounded in the current project implementation. They are not yet remotely managed/published from the owner console.
-- **Remaining before production-ready:** connect the owner dashboard UI to the new owner support endpoints; deploy the updated main app and Store API; verify merchant token → Store API ticket flow and AI Worker support flow in a real active session; test two-merchant isolation, mobile layout, ticket replies and failure states. Do not call the section production-verified yet.
+- **Remaining before production-ready:** verify the owner dashboard UI against the new owner support endpoints; deploy the updated main app and Store API; verify merchant token → Store API ticket flow and AI Worker support flow in a real active session; test two-merchant isolation, mobile layout, ticket replies and failure states. Do not call the section production-verified yet.
 
 Deliver an in-app support center for merchants:
 - Searchable FAQ / knowledge base covering login and approval, orders, products and stock, invoices, expenses, reports, customer links, storefront checkout and AI.
