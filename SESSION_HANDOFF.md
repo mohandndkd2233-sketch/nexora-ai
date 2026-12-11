@@ -59,7 +59,8 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
 - Documentation:
   - PROJECT_MAP.md `00afa19` — owner dashboard source and support integration details corrected; release gates added.
 - Static checks on current source: active JavaScript files and both Workers parse; main index has 110 unique IDs; invoice/report shortcuts and owner audit atomic-write patterns confirmed. These are static checks only, not browser/Firebase/Cloudflare live tests.
-- Remaining review gates: public checkout abuse protection, per-merchant AI usage limits, image-service Worker source review (source not found in the three reviewed repos), two-merchant isolation tests, PDF visual test, backup restore test and live deployment verification.
+- Remaining review gates: public checkout abuse protection/idempotency, per-merchant AI usage limits, image-service Worker source review (source not found in the three reviewed repos), two-merchant isolation tests, PDF visual test, backup restore test and live deployment verification.
+- Additional business-logic gaps confirmed in code: only public storefront checkout decrements stock; manual and AI-approved orders do not. Editing an order does not update its linked invoice. Define intended stock timing and pending-vs-paid invoice edit policy before changing these flows.
 - Do not deploy the public checkout broadly until abuse protection is addressed. No production deployment has been performed by this review.
 
 ## Immediate next actions
