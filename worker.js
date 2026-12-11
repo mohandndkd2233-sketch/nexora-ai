@@ -646,7 +646,15 @@ export default {
         }, 400);
       }
 
-      const mode = body?.mode === "support" ? "support" : "orders";
+      const mode = body?.mode || "orders";
+
+      if (mode !== "support" && mode !== "orders") {
+        return json({
+          error: "Unsupported AI mode",
+          stage: "MODE_VALIDATION"
+        }, 400);
+      }
+
       const message = String(body?.message || "").trim();
 
       if (!message || message.length > 15000) {
