@@ -574,10 +574,9 @@ export default {
       return json({ error: "Authentication required" }, 401);
     }
 
-    const storeApiBase = "https://nexora-store-api.am9227862.workers.dev";
     let storeApiRootCheck = null;
     try {
-      storeApiRootCheck = await fetch(storeApiBase + "/", {
+      storeApiRootCheck = await env.STORE_API.fetch("https://nexora-store-api/", {
         method: "GET",
         headers: { "Accept": "application/json" },
         cache: "no-store",
@@ -594,8 +593,8 @@ export default {
 
     let merchantCheck;
     try {
-      merchantCheck = await fetch(
-        storeApiBase + "/merchant/me",
+      merchantCheck = await env.STORE_API.fetch(
+        "https://nexora-store-api/merchant/me",
         {
           method: "GET",
           headers: {
