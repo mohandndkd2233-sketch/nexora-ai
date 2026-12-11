@@ -22,7 +22,7 @@
 | Owner dashboard | https://nexora-owner-control.pages.dev/ | Separate owner access, merchant activation/suspension and support inbox; owner UI is in the main repo under owner/index.html, owner.html, owner/app.js and owner/style.css |
 | Main Pages app | https://nexora-7pe.pages.dev/ | Merchant web app deployment |
 | AI Worker | https://nexora-ai-engine.am9227862.workers.dev/ | AI order extraction, Business Brain and support chat |
-| Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.1 / NX-STORE-API-010 in GitHub, deployment not yet confirmed |
+| Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.2 / NX-STORE-API-011 in GitHub, deployment not yet confirmed |
 | Storefront Worker | https://nexora-storefront.am9227862.workers.dev/ | Public customer storefront and cart |
 | Image service | https://nexora-image-service.am9227862.workers.dev/ | Permanent product image upload; current limit 8 MB. Its worker source is not present in the three reviewed repositories, so server-side authorization and deletion ownership still need a source-level review. |
 | Firebase | Project nexora-ai-644b | Firebase Authentication and Cloud Firestore |
@@ -188,4 +188,4 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 13. Decide and implement the stock deduction/reservation rule for manual and WhatsApp-approved orders; only public storefront checkout currently decrements stock.
 14. Define order-edit behavior for linked invoices, especially paid invoices; current order editing does not automatically reconcile an existing invoice.
 
-**Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified. Public checkout currently decrements stock transactionally; manual and AI-approved orders do not yet adjust stock. Editing an order does not automatically update its linked invoice, so these behaviors require a product decision and implementation before claiming full inventory/financial consistency.
+**Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified. Store API source is now 2.5.2 / NX-STORE-API-011; customer-link orders now freeze the product purchase cost (`costUnit`) inside each order for profitability reporting. Public checkout decrements stock transactionally at order creation, but cancellation/deletion/editing does not yet reconcile stock; manual and AI-approved orders do not yet adjust stock. Editing an order does not automatically update its linked invoice. These inventory and invoice-consistency gaps remain release checks and must not be described as completed.
