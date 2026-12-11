@@ -574,17 +574,37 @@ export default {
       return json({ error: "Authentication required" }, 401);
     }
 
+    const storeApiBase = "https://nexora-store-api.am9227862.workers.dev";
+    let storeApiRootCheck = null;
+    try {
+      storeApiRootCheck = await fetch(storeApiBase + "/", {
+        method: "GET",
+        headers: { "Accept": "application/json" },
+        cache: "no-store",
+        redirect: "manual"
+      });
+    } catch (_) {}
+
     let merchantCheck;
     try {
       merchantCheck = await fetch(
-        "https://nexora-store-api.am9227862.workers.dev/merchant/me",
+        storeApiBase + "/merchant/me",
         {
           method: "GET",
-          headers: { "Authorization": authorization }
+          headers: {
+            "Authorization": authorization,
+            "Accept": "application/json"
+          },
+          cache: "no-store",
+          redirect: "manual"
         }
       );
     } catch (_) {
-      return json({ error: "Authentication service unavailable" }, 503);
+      return json({
+        error: "Authentication service unavailable",
+        storeApiRootStatus: storeApiRootCheck?.status || 0,
+        storeApiRootType: storeApiRootCheck?.headers.get("Content-Type") || "unavailable"
+      }, 503);
     }
 
     let merchantData = null;
@@ -603,7 +623,13 @@ export default {
         authResponseKeys: merchantData && typeof merchantData === "object"
           ? Object.keys(merchantData).slice(0, 10)
           : [],
-        authResponseStatusText: merchantCheck.statusText || ""
+        authResponseStatusText: merchantCheck.statusText || "",
+        authResponseUrl: merchantCheck.url || "",
+        authResponseServer: merchantCheck.headers.get("Server") || "unknown",
+        authResponseRay: merchantCheck.headers.get("CF-Ray") || "unavailable",
+        storeApiRootStatus: storeApiRootCheck?.status || 0,
+        storeApiRootType: storeApiRootCheck?.headers.get("Content-Type") || "unavailable",
+        storeApiRootUrl: storeApiRootCheck?.url || ""
       }, merchantCheck.status === 403 ? 403 : 401);
     }
 
