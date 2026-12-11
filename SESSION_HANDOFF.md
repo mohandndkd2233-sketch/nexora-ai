@@ -47,13 +47,27 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
 - Not deployed / not live-tested. Verify owner ticket listing, status/reply updates and feedback after deploying the Store API and owner Pages app.
 - Support diagnostics are intentionally limited to Firebase client readiness, current sign-in state and Store API health. They do not inspect private merchant data.
 
+
+## Final static review checkpoint — 11 Dec 2026
+- Main app fixes committed after source review:
+  - script.js `b9ff26c` — missing product cost remains unknown; conflicting same-name product costs are not guessed; invoice/report dashboard cards now navigate correctly.
+  - index.html `41d099b` — invoice shortcut wired and home metric clarified as non-cancelled order value, not collected revenue.
+  - customers.js `6dc7d01` — customer value label clarified and Egyptian 0020 phone normalization corrected.
+  - products.js `03b0d8d` and business-assistant.js `fcf5523` — product refresh reports success/failure so Business Brain can disclose stale/partial data.
+- Store API fixes:
+  - worker.js `7ec250e` — version 2.5.1 / NX-STORE-API-010; owner account status changes and support ticket updates commit together with their audit records.
+- Documentation:
+  - PROJECT_MAP.md `00afa19` — owner dashboard source and support integration details corrected; release gates added.
+- Static checks on current source: active JavaScript files and both Workers parse; main index has 110 unique IDs; invoice/report shortcuts and owner audit atomic-write patterns confirmed. These are static checks only, not browser/Firebase/Cloudflare live tests.
+- Remaining review gates: public checkout abuse protection, per-merchant AI usage limits, image-service Worker source review (source not found in the three reviewed repos), two-merchant isolation tests, PDF visual test, backup restore test and live deployment verification.
+- Do not deploy the public checkout broadly until abuse protection is addressed. No production deployment has been performed by this review.
+
 ## Immediate next actions
-1. Publish/deploy the latest main-app commits and test Finance, Reports, Customers and Invoices in a real active merchant session.
-2. Audit finance/report calculations against real data: unpaid/paid/cancelled invoices, expense dates, unknown product costs, discounts, shipping and date ranges.
-3. Verify invoice print/PDF/Excel and customer history/refresh on phone and desktop.
-4. Deploy and live-test the completed Help & Support center, including merchant ticket privacy, owner inbox/replies, feedback and AI support authentication.
-5. Finish Smart Assistant: validate all Guardian calculations against real data; add robust conflict handling and live WhatsApp tests; implement cloud Business Memory; then build server-authorized Smart Actions with idempotency, preview/confirmation and audit logging before any write is enabled. Automation remains paused until that infrastructure exists.
-6. Update MASTER_PLAN.md and TASKS.md after each real test.
+1. Address public checkout abuse protection and AI usage limits.
+2. Locate/review the image-service Worker source and confirm merchant-scoped upload/delete authorization.
+3. Deploy reviewed main app, Store API, AI Worker, storefront and owner Pages after release blockers are addressed.
+4. Run two-merchant isolation, support, finance/report, order/inventory, invoice PDF, and mobile/desktop live tests.
+5. Test backup restoration and update MASTER_PLAN.md and TASKS.md only after each real test.
 
 ## Working style / constraints
 - Egyptian Arabic explanations and short phone-friendly steps.
