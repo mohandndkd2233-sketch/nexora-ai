@@ -22,9 +22,9 @@
 | Owner dashboard | https://nexora-owner-control.pages.dev/ | Separate owner access, merchant activation/suspension and support inbox; owner UI is in the main repo under owner/index.html, owner.html, owner/app.js and owner/style.css |
 | Main Pages app | https://nexora-7pe.pages.dev/ | Merchant web app deployment |
 | AI Worker | https://nexora-ai-engine.am9227862.workers.dev/ | AI order extraction, Business Brain and support chat |
-| Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.0 / NX-STORE-API-009 in GitHub, deployment not yet confirmed |
+| Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.1 / NX-STORE-API-010 in GitHub, deployment not yet confirmed |
 | Storefront Worker | https://nexora-storefront.am9227862.workers.dev/ | Public customer storefront and cart |
-| Image service | https://nexora-image-service.am9227862.workers.dev/ | Permanent product image upload; current limit 8 MB |
+| Image service | https://nexora-image-service.am9227862.workers.dev/ | Permanent product image upload; current limit 8 MB. Its worker source is not present in the three reviewed repositories, so server-side authorization and deletion ownership still need a source-level review. |
 | Firebase | Project nexora-ai-644b | Firebase Authentication and Cloud Firestore |
 
 ## 3. High-level architecture
@@ -182,5 +182,8 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 7. Audit finance/report calculations with real merchant data.
 8. Review Firebase security rules and test tenant isolation across every collection/API route.
 9. Test backup restoration and final regression before release.
+10. Add and verify abuse protection for public checkout (rate limiting or equivalent) before exposing the public order endpoint broadly.
+11. Add per-merchant AI usage limits/rate controls to protect the no-surprise-cost requirement.
+12. Review the deployed image-service worker source and verify that upload/delete operations are bound to the authenticated merchant.
 
 **Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified.
