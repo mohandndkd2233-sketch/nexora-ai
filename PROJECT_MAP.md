@@ -1,81 +1,57 @@
-NEXORA AI — Project Map
+# NEXORA AI — Current Project Map
+**Source of truth:** [MASTER_PLAN.md](MASTER_PLAN.md)  
+**Last reviewed:** 11 December 2026
 
-Project Identity
+## Product
+- NEXORA AI | Intelligent Business Operating System
+- Responsive web only; Arabic RTL; Egyptian merchants.
+- Dark navy/gold palette: `#070d1b`, `#0c1528`, `#101b30`, `#e9ae36`.
 
-- Name: NEXORA AI
-- Description: Intelligent Business Operating System
-- Platform: Responsive Web Application
-- Primary Market: Egyptian Merchants
-- Language: Arabic (RTL)
-- Design: Dark Premium / Gold
+## Repositories and services
+- Main merchant app: `mohandndkd2233-sketch/NEXORA-`
+- AI engine + storefront assets + docs: `mohandndkd2233-sketch/nexora-ai`
+- Store API: `mohandndkd2233-sketch/nexora-store-api`
+- Owner Pages: `nexora-owner-control.pages.dev`
+- Workers: `nexora-ai-engine`, `nexora-store-api`, `nexora-storefront`
+- Firebase: `nexora-ai-644b`
 
-Main Architecture
-
-nexora-ai/
-│
-├── README.md
-├── .gitignore
-├── PROJECT_MAP.md
-├── TASKS.md
-├── SESSION_HANDOFF.md
-│
-├── index.html
-│
-├── assets/
-│   ├── css/
-│   ├── js/
-│   ├── images/
-│   └── icons/
-│
-├── src/
-│   ├── core/
-│   ├── components/
-│   ├── modules/
-│   ├── services/
-│   ├── ai/
-│   └── utils/
-│
-├── config/
-│
-└── tests/
-
-Main Modules
-
+## Active merchant modules
 1. Dashboard
-2. Orders Management
+2. Orders
 3. Products & Inventory
-4. Customer Management
-5. Finance & Invoices
-6. Reports & Analytics
-7. WhatsApp Import
-8. Customer Order Links
-9. Shipping Management
-10. Branches & Team
-11. Store & Settings
-12. Support Center
-13. NEXORA AI Assistant
+4. Customers
+5. Customer Links + public storefront
+6. Finance / Expenses
+7. Invoices
+8. Reports & Analytics
+9. Store Profile / Settings
+10. NEXORA Smart Assistant (foundation implemented; completion pending)
+11. Help & Support (chat foundation implemented; completion pending)
 
-AI Intelligence Modules
+## Account roles
+- Owner: `riifabrizio106@gmail.com` — separate server-side owner authorization.
+- Existing merchant: `am9227862@gmail.com` — preserve original UID and existing data.
+- Test merchant: `mohandndkd2233@gmail.com` — independent tenant.
+- Merchant registrations begin as `pending`; owner activates them.
 
-- Business Brain
-- Profit Guardian
-- Order Guardian
-- Governorate Intelligence
-- Customer Memory
-- Smart Forecast
-- Automation Center
+## Completed / tested foundations
+- Firebase authentication and account approval flow.
+- Owner dashboard and server-protected account list/status actions.
+- Orders, products, invoices and customer-link/storefront integration.
+- Storefront order writes and transactional inventory decrement.
+- Customers derived from the merchant's orders.
+- Expense recording and reports foundations.
+- AI order extraction and read-only Business Brain mode.
+- Support chat UI and support AI mode.
 
-Development Rules
+## Removed from standalone scope
+- Shipping Management.
+- Branches & Team.
+- Standalone WhatsApp Order Import.
+Shipping-rate settings remain part of public storefront checkout. WhatsApp message understanding remains an AI capability.
 
-- Each major module should have an independent structure.
-- Avoid unnecessary changes to completed modules.
-- Keep financial calculations separate from AI interpretation.
-- Protect merchant data and permissions.
-- Test every module before marking it complete.
-- Do not add paid services without approval.
-
-Current Status
-
-Project foundation started.
-
-Important: This map is the planned architecture. Files and folders will be created gradually.
+## Final work
+- Complete and test Smart Assistant capabilities and approval-controlled Smart Actions.
+- Complete Help & Support knowledge base, safe diagnostics and live merchant-authenticated flow.
+- Audit finance/report calculations, mobile UI and tenant isolation.
+- Follow [TASKS.md](TASKS.md) and [SESSION_HANDOFF.md](SESSION_HANDOFF.md).
