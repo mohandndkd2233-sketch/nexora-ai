@@ -182,6 +182,8 @@ The assistant is the merchant's operational business brain, not just a generic c
 1. Complete the final static review and record any remaining release blockers.
 2. Add abuse protection for public checkout and per-merchant AI usage before broad production exposure.
 3. Review the image-service Worker source and verify upload/delete ownership enforcement.
-4. Deploy the reviewed app, Store API, AI Worker, storefront and owner Pages only after the release gates are addressed.
-5. Run real merchant, owner, customer checkout, support, finance, invoice PDF, mobile/desktop and two-merchant isolation tests.
-6. Test backup restoration and update this file and `TASKS.md` only after each verified milestone.
+4. Define stock deduction/reservation behavior for manual and WhatsApp-approved orders, then implement it with server-side transactional validation.
+5. Define how edits to existing orders reconcile pending versus paid invoices; prevent silent financial-history mismatches.
+6. Deploy the reviewed app, Store API, AI Worker, storefront and owner Pages only after the release gates are addressed.
+7. Run real merchant, owner, customer checkout, support, finance, invoice PDF, mobile/desktop and two-merchant isolation tests.
+8. Test backup restoration and update this file and `TASKS.md` only after each verified milestone.
