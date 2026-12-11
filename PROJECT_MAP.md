@@ -100,7 +100,7 @@ flowchart TD
 | POST /owner/support/ticket-update | Server-authorized owner | Change ticket status and add owner reply |
 | GET /owner/support/feedback | Server-authorized owner | Review submitted feedback |
 
-Owner verification is server-side and separate from merchant membership. Owner UI still needs to be connected to the new support routes.
+Owner verification is server-side and separate from merchant membership. Owner UI is connected to the new support routes.
 
 ## 8. Firestore data map
 
@@ -174,7 +174,7 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 
 ### Open production checks
 1. Deploy and test the latest Help & Support UI and Store API support routes.
-2. Connect owner dashboard UI to owner support tickets and feedback endpoints.
+2. Verify owner dashboard support ticket and feedback workflows after deployment.
 3. Test support chat authentication end-to-end from an active merchant session.
 4. Test ticket creation, merchant-only ticket listing, owner reply and status update with two separate merchants.
 5. Test Help & Support layout on phone and desktop.
