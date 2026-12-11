@@ -163,6 +163,10 @@ Deliver an in-app support center for merchants:
 - Account page colors were aligned to the approved brand palette; keyboard focus and reduced-motion styles were added.
 - Finance is created dynamically by its module, so it may not appear as a static section in `index.html`; this is intentional.
 - The owner root page and `owner/index.html` are duplicate entry points. Keep owner email/configuration consistent if either path is deployed.
+- The obsolete `.github/workflows/android.yml` APK build workflow was removed to enforce the web-only product decision.
+- Legacy files present but not loaded by the active `index.html` include `inventory-add.js`, `store-profile.js`, `invoices-print.js`, `user-service.js`, `whatsapp-engine.js` and `whatsapp-ui.js`. Do not load or delete them without a separate review. In particular, `inventory-add.js` uses a different Firebase modular SDK and a `uid` product field, while the active products module uses the `userId` schema; mixing them could break tenant queries.
+- `README-ORDERS-SECURITY.txt` is a historical implementation note, not the current live status.
+- Static JavaScript syntax checks passed for the active main-app modules and both Worker modules; browser/Firebase runtime tests still require the live deployment.
 - Do not delete apparently unused files until script references and deployment roots are checked.
 
 ## 10. Next execution order
