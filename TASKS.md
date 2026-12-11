@@ -1,79 +1,90 @@
-NEXORA AI — Development Tasks
+# NEXORA AI — Live Delivery Checklist
+**Last reviewed:** 11 December 2026  
+**Canonical details:** [MASTER_PLAN.md](MASTER_PLAN.md)
 
-Phase 1 — Project Foundation
+Status meanings: **Done** = implemented and tested; **Built / verify** = code exists but final end-to-end test remains; **Planned** = not implemented yet.
 
-- [x] Create GitHub repository
-- [x] Create README.md
-- [x] Create .gitignore
-- [x] Create PROJECT_MAP.md
-- [ ] Create SESSION_HANDOFF.md
-- [ ] Review project structure
+## A. Foundation and platform
+- [x] GitHub repositories and Cloudflare services established.
+- [x] Responsive Arabic RTL merchant web app.
+- [x] Firebase Authentication and Firestore integration.
+- [x] Pending merchant registration and owner approval.
+- [x] UID-scoped merchant data rules.
+- [x] Separate owner dashboard and server-side owner authorization.
+- [x] Owner/new merchant separation tested; old merchant UID and data preserved.
 
-Phase 2 — UI & Design
+## B. Business modules
+- [x] Dashboard and navigation.
+- [x] Orders: create, edit/status flow, multi-product data and cloud sync.
+- [x] Products and inventory.
+- [x] Permanent product image upload service (8 MB current limit).
+- [x] Invoices: create from orders, list/status/print foundation.
+- [x] Customer profiles derived from orders.
+- [x] Customer order links and merchant store settings.
+- [x] Public storefront, cart and checkout.
+- [x] Transactional stock decrement after successful storefront order.
+- [x] Expense recording in Firestore, scoped by merchant UID.
+- [x] Reports and analytics foundation.
+- [ ] Finance and reports: audit edge cases and reconcile formulas against real merchant data.
 
-- [ ] Build responsive layout
-- [ ] Create Arabic RTL interface
-- [ ] Apply Dark Premium / Gold design
-- [ ] Build navigation system
-- [ ] Build dashboard interface
+## C. AI foundations
+- [x] AI Worker with authenticated merchant access.
+- [x] Multi-order extraction with Granite.
+- [x] Egyptian governorate/address normalization and missing-field detection.
+- [x] Review extracted orders before saving.
+- [x] Read-only Business Brain mode with merchant data summary.
+- [x] Support AI mode and chat UI foundation.
+- [ ] Verify live AI Worker authentication from an active merchant browser session.
+- [ ] Verify support and Business Brain end-to-end after deployment.
 
-Phase 3 — Backend & Database
+## D. Final section 1 — Smart Assistant
+- [x] Business Brain read-only starting point.
+- [x] WhatsApp/order extraction starting point.
+- [ ] WhatsApp Intelligence: multiple customer/order separation, variants, product matching, conflicts and clarification.
+- [ ] Profit Guardian with transparent costs, expenses and margin warnings.
+- [ ] Order Guardian for incomplete, duplicate-looking and delayed orders.
+- [ ] Smart Inventory for low stock, slow movers and reorder suggestions.
+- [ ] Customer Intelligence and tenant-scoped Business Memory.
+- [ ] Governorate Intelligence based on sufficient delivery/sales data.
+- [ ] Smart Forecast with assumptions and confidence limits.
+- [ ] Daily Briefing.
+- [ ] Smart Actions with structured preview, explicit confirmation, server authorization, idempotency and audit log.
+- [ ] Automation Center with merchant-defined rules, pause/resume and execution history.
+- [ ] Confirm no AI action writes directly from model output; all writes pass server-side validation.
 
-- [ ] Create a new Firebase project
-- [ ] Configure Authentication
-- [ ] Design Firestore database
-- [ ] Configure security rules
-- [ ] Test merchant data isolation
+## E. Final section 2 — Help & Support
+- [x] Support chat UI foundation.
+- [x] Support AI mode with anti-fabrication and no-secrets rules.
+- [ ] Build grounded FAQ / searchable help articles for every active module.
+- [ ] Add safe, simple diagnostic steps for common login, order, stock, invoice, storefront and AI errors.
+- [ ] Add clear escalation when the system cannot verify a fix.
+- [ ] Verify Firebase token → AI Worker → Store API merchant check in production.
+- [ ] Test support on phone and desktop with active merchant accounts.
 
-Phase 4 — Business Modules
+## F. Design and quality
+- [x] Navy/gold design tokens in main merchant app.
+- [x] Account page palette aligned with NEXORA brand.
+- [x] Dashboard Products and Finance shortcuts enabled.
+- [x] Stale dashboard "coming soon" AI copy corrected.
+- [x] Keyboard focus-visible and reduced-motion polish.
+- [ ] Full visual smoke test on phone and desktop.
+- [ ] Check all forms, tables, dialogs, navigation and empty/error states.
+- [ ] Check contrast, long Arabic text wrapping and responsive storefront checkout.
 
-- [ ] Products & Inventory
-- [ ] Orders Management
-- [ ] Customer Management
-- [ ] Finance & Invoices
-- [ ] Reports & Analytics
-- [ ] WhatsApp Import
-- [ ] Customer Order Links
-- [ ] Shipping Management
-- [ ] Branches & Team
+## G. Security, data and release
+- [x] Merchant UID isolation rules.
+- [x] Owner authorization separated from merchant membership.
+- [ ] Test two-merchant isolation across every collection and API route.
+- [ ] Audit owner actions and audit-log failure behavior.
+- [ ] Test finance calculations for unpaid invoices, cancelled orders, unknown costs, discounts and shipping.
+- [ ] Test backup and restore, not just backup creation.
+- [ ] Final production regression test and release checklist.
 
-Phase 5 — AI Engine
+## Explicit exclusions
+- [x] Standalone Shipping Management removed.
+- [x] Branches & Team removed.
+- [x] Standalone WhatsApp Order Import removed.
+- [x] No native Android / Windows / APK build in this phase.
+- [x] No paid service activation without explicit approval.
 
-- [ ] Research free AI models
-- [ ] Test Arabic understanding
-- [ ] Build AI Router
-- [ ] Build Business Brain
-- [ ] Build Profit Guardian
-- [ ] Build Order Guardian
-- [ ] Build Governorate Intelligence
-- [ ] Build Customer Memory
-- [ ] Build Smart Forecast
-- [ ] Build Automation Center
-
-Phase 6 — Security & Testing
-
-- [ ] Activity logs
-- [ ] Backup and recovery
-- [ ] Permissions testing
-- [ ] Financial calculations testing
-- [ ] Mobile and desktop testing
-- [ ] Real-world merchant testing
-
-Phase 7 — Release
-
-- [ ] Final review
-- [ ] Performance optimization
-- [ ] Production deployment
-- [ ] Launch preparation
-
----
-
-Current Development Status
-
-Current Task: NX-AI-001 — Project Foundation
-
-Completed: GitHub repository and initial documentation.
-
-Next: Complete project foundation and review architecture.
-
-Rule: A task is completed only after implementation and testing.
+**Rule:** Do not change a checked item to Done without a real test. Update this checklist and MASTER_PLAN.md after every verified milestone.
