@@ -142,7 +142,7 @@ The assistant is the merchant's operational business brain, not just a generic c
 **Implementation checkpoint — 11 December 2026 (GitHub code only; not deployed or live-verified):**
 - Merchant help center: searchable knowledge base, FAQs, AI support chat, technical ticket form/history, safe connection diagnostics, product notes and feedback form.
 - support.js keeps chat history in page memory, resets it on account changes, uses Firebase ID tokens for ticket/feedback APIs, and renders ticket content with textContent.
-- Store API v2.5.1 (NX-STORE-API-010) supports merchant ticket creation/listing and feedback submission. The API derives userId from the verified token and only permits active merchants.
+- Store API v2.5.2 (NX-STORE-API-011) supports merchant ticket creation/listing and feedback submission. Customer-link order creation now stores a server-read `costUnit` snapshot on each order item for profitability reporting. The API derives userId from the verified token and only permits active merchants.
 - Owner-only API routes list tickets and feedback and let the owner set ticket status (new, in_progress, resolved) and send a reply. Owner actions are added to ownerAuditLogs.
 - Both owner entry points (owner/index.html and owner.html) now include the support inbox and feedback review UI, wired through owner/app.js and owner/style.css.
 - Diagnostics check only current sign-in, Firebase client initialization and Store API health. They do not inspect merchant business records.
