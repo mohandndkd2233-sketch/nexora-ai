@@ -767,9 +767,7 @@ export default {
               : [],
             repeatCustomers: Array.isArray(sourceIntelligence.repeatCustomers)
               ? sourceIntelligence.repeatCustomers.slice(0, 8).map(item => ({
-                  name: String(item?.name || "عميل").slice(0, 50),
-                  orderCount: Number(item?.orderCount) || 0,
-                  lastOrderDate: item?.lastOrderDate ? String(item.lastOrderDate).slice(0, 20) : null
+                  orderCount: Number(item?.orderCount) || 0
                 }))
               : [],
             repeatCustomersCount: Number(sourceIntelligence.repeatCustomersCount) || 0,
@@ -800,8 +798,8 @@ export default {
                   alert: String(item?.alert || "بطيء الحركة").slice(0, 100)
                 }))
               : [],
-            collectedRevenueDailyAverage30Days: sourceIntelligence.collectedRevenueDailyAverage30Days ?? null,
-            cautiousCollectedRevenueEstimateNext30Days: sourceIntelligence.cautiousCollectedRevenueEstimateNext30Days ?? null,
+            collectedRevenueDailyAverage30Days: numericOrNull(sourceIntelligence.collectedRevenueDailyAverage30Days),
+            cautiousCollectedRevenueEstimateNext30Days: numericOrNull(sourceIntelligence.cautiousCollectedRevenueEstimateNext30Days),
             forecastNote: String(sourceIntelligence.forecastNote || "").slice(0, 240)
           },
           inventory: Array.isArray(sourceContext.inventory)
