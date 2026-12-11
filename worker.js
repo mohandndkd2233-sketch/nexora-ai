@@ -589,7 +589,13 @@ export default {
     } catch (_) {}
 
     if (!merchantCheck.ok || !merchantData?.authenticated) {
-      return json({ error: "Invalid or expired login" }, 401);
+      return json({
+        error: "Merchant authentication check failed",
+        authStatus: merchantCheck.status,
+        authReason: typeof merchantData?.error === "string"
+          ? merchantData.error
+          : "Store API did not confirm an authenticated merchant"
+      }, merchantCheck.status === 403 ? 403 : 401);
     }
 
     if (merchantData.merchant?.status !== "active") {
