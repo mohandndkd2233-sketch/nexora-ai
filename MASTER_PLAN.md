@@ -75,7 +75,7 @@ The active merchant app uses Firebase compat SDK 10.12.2. Some modular SDK 13.4 
 - Stock deduction was tested successfully.
 
 ### Invoices and finance
-- Invoices are created from saved orders / AI-approved orders and displayed in the invoice section.
+- Invoices are created from saved orders / AI-approved orders and displayed in the invoice section. Deleting an invoice now transactionally marks its linked order as intentionally invoice-deleted, preventing the automatic recovery routine from recreating it; deletion is blocked if the linked order cannot be verified.
 - Invoice status and printing/export flows exist.
 - Finance section records expenses in Firestore under the authenticated merchant UID, with a user-scoped local cache.
 - Finance revenue uses paid invoices. Reports distinguish collected revenue from order totals and label profit as estimated when cost data is incomplete.
