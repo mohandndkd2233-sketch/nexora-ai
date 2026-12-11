@@ -29,16 +29,17 @@ Read `MASTER_PLAN.md` and `TASKS.md`. Older handoff notes saying "initial founda
 - `user-service.js` and `store-profile.js` use modular Firebase 13.4 imports and may be legacy/separate; verify references before changing or deleting.
 - `whatsapp-engine.js` and `whatsapp-ui.js` exist but are not loaded by the active `index.html`; active order parsing currently runs through the main AI parser.
 - Finance is dynamically mounted by `finance.js`; it does not need a static `#finance` section in `index.html`.
-- Finance and reports exist but need calculation/edge-case verification.
+- Finance and reports exist. Latest code review fixes: report range now prioritizes business date, report cost uses `order.items[].costUnit`, and unknown-cost units are visible; finance date default uses local calendar date and Arabic currency formatting. Customer refresh now pulls cloud orders and phone grouping normalizes Egyptian prefixes. JavaScript syntax checks passed; live merchant-data verification is still required.
 - Support chat and AI mode exist, but a prior live test returned a merchant-authentication failure. Re-test the complete auth path; do not claim support is production-ready until it passes.
 - Business Brain currently performs read-only analysis. Smart Actions and automation writes are not implemented.
 
 ## Immediate next actions
-1. Verify the recent main-app UI commits are deployed and smoke-test the Products and Finance dashboard shortcuts.
-2. Complete the support knowledge base and live authenticated support test.
-3. Expand the Smart Assistant in the order defined in MASTER_PLAN.md, with read-only intelligence first and confirmed/audited actions only after preview.
-4. Audit finance/report calculations and tenant isolation.
-5. Update MASTER_PLAN.md and TASKS.md after each real test.
+1. Publish/deploy the latest main-app commits and test Finance, Reports, Customers and Invoices in a real active merchant session.
+2. Audit finance/report calculations against real data: unpaid/paid/cancelled invoices, expense dates, unknown product costs, discounts, shipping and date ranges.
+3. Verify invoice print/PDF/Excel and customer history/refresh on phone and desktop.
+4. Complete the support knowledge base and live authenticated support test.
+5. Expand the Smart Assistant in the order defined in MASTER_PLAN.md, with read-only intelligence first and confirmed/audited actions only after preview.
+6. Update MASTER_PLAN.md and TASKS.md after each real test.
 
 ## Working style / constraints
 - Egyptian Arabic explanations and short phone-friendly steps.
