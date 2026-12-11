@@ -142,7 +142,7 @@ The assistant is the merchant's operational business brain, not just a generic c
 **Implementation checkpoint — 11 December 2026 (GitHub code only; not deployed or live-verified):**
 - Merchant help center: searchable knowledge base, FAQs, AI support chat, technical ticket form/history, safe connection diagnostics, product notes and feedback form.
 - support.js keeps chat history in page memory, resets it on account changes, uses Firebase ID tokens for ticket/feedback APIs, and renders ticket content with textContent.
-- Store API v2.5.0 (NX-STORE-API-009) supports merchant ticket creation/listing and feedback submission. The API derives userId from the verified token and only permits active merchants.
+- Store API v2.5.1 (NX-STORE-API-010) supports merchant ticket creation/listing and feedback submission. The API derives userId from the verified token and only permits active merchants.
 - Owner-only API routes list tickets and feedback and let the owner set ticket status (new, in_progress, resolved) and send a reply. Owner actions are added to ownerAuditLogs.
 - Both owner entry points (owner/index.html and owner.html) now include the support inbox and feedback review UI, wired through owner/app.js and owner/style.css.
 - Diagnostics check only current sign-in, Firebase client initialization and Store API health. They do not inspect merchant business records.
@@ -179,8 +179,9 @@ The assistant is the merchant's operational business brain, not just a generic c
 
 ## 10. Next execution order
 
-1. Finish this whole-project audit and smoke-test the recent UI polish.
-2. Complete Help & Support knowledge base, safe diagnostics and live authentication test.
-3. Expand Smart Assistant in layers: Business Brain accuracy → WhatsApp Intelligence → Guardian/forecast/memory features → Smart Actions with approval and audit → Automation Center.
-4. Final end-to-end merchant isolation and financial correctness tests.
-5. Update this file and `TASKS.md` after each verified milestone.
+1. Complete the final static review and record any remaining release blockers.
+2. Add abuse protection for public checkout and per-merchant AI usage before broad production exposure.
+3. Review the image-service Worker source and verify upload/delete ownership enforcement.
+4. Deploy the reviewed app, Store API, AI Worker, storefront and owner Pages only after the release gates are addressed.
+5. Run real merchant, owner, customer checkout, support, finance, invoice PDF, mobile/desktop and two-merchant isolation tests.
+6. Test backup restoration and update this file and `TASKS.md` only after each verified milestone.
