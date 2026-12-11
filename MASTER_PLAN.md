@@ -107,6 +107,13 @@ Retained:
 
 ## 6. Final section A — NEXORA Smart Assistant
 
+**Implementation checkpoint — 11 December 2026 (code review only; not production-verified):**
+- The active assistant UI now includes a Guardian dashboard, collected-revenue/cost/expense indicators, delayed/incomplete/possible-duplicate order checks, low-stock/stock-cover indicators, repeat-customer counts, governorate demand, a simple labeled revenue baseline, and a Daily Briefing.
+- WhatsApp order extraction now preserves explicitly stated color/size/variant text and displays exact catalog matches with stock and catalog price for manual review. No catalog price is silently substituted into the order.
+- Business Memory notes and Automation Center rule drafts are currently device-local and scoped by merchant UID. They are not cloud-synced; automation drafts remain paused and never execute.
+- Smart Actions currently generates a read-only plan request only. No AI-driven writes are enabled.
+- All changes require live testing after deployment. Do not mark these features complete until authentication, data correctness, mobile UI, and real merchant workflows pass.
+
 The assistant is the merchant's operational business brain, not just a generic chat window. It should combine the following capabilities:
 
 1. **Business Brain** — understand questions in natural Egyptian Arabic and analyze current tenant data.
