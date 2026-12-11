@@ -1,68 +1,33 @@
-NEXORA AI
+# NEXORA AI
+## Intelligent Business Operating System
 
-Intelligent Business Operating System
+NEXORA AI is an Arabic-first, responsive web operating system for Egyptian merchants. It combines order and inventory management, invoices, finance, customer intelligence, a public storefront, and AI-assisted business operations.
 
-NEXORA AI is a smart business management platform designed for merchants, with a special focus on the Egyptian market.
+### Product identity
+- Arabic RTL; responsive phone and desktop web.
+- Premium dark navy and gold design.
+- Firebase Authentication and Firestore.
+- Cloudflare Workers / Workers AI for APIs and AI.
+- Merchant data is isolated by Firebase UID.
+- AI writes require explicit human approval; no paid services without approval.
 
-Our Vision
+### Current platform
+- Dashboard, orders, products and inventory.
+- Customers, finance and invoices.
+- Reports and analytics.
+- Customer order links and public storefront checkout.
+- Separate owner control center for merchant approvals.
+- AI order extraction and a read-only Business Brain foundation.
+- Help & Support chat foundation; final production test and knowledge base remain.
 
-To build an intelligent operating system that helps merchants manage, analyze, and grow their businesses.
+### Final delivery focus
+1. Complete the **NEXORA Smart Assistant**: Business Brain, WhatsApp Intelligence, Smart Actions, Profit Guardian, Order Guardian, Smart Inventory, Customer Intelligence/Memory, Governorate Intelligence, Smart Forecast, Daily Briefing and Automation Center.
+2. Complete **Help & Support**: grounded FAQ, step-by-step Arabic support, safe diagnostics and escalation.
 
-Core Modules
+### Canonical project documents
+- [MASTER_PLAN.md](MASTER_PLAN.md) — full product decisions, architecture, completed work and remaining roadmap.
+- [PROJECT_MAP.md](PROJECT_MAP.md) — current system map.
+- [TASKS.md](TASKS.md) — live completion checklist.
+- [SESSION_HANDOFF.md](SESSION_HANDOFF.md) — exact next resume point.
 
-1. Dashboard
-2. Orders Management
-3. Products & Inventory
-4. Customer Management
-5. Finance & Invoices
-6. Reports & Analytics
-7. WhatsApp Order Import
-8. Customer Order Links
-9. Shipping Management
-10. Branches & Team
-11. NEXORA AI Assistant
-
-AI Intelligence
-
-- Business Brain
-- Profit Guardian
-- Order Guardian
-- Governorate Intelligence
-- Customer Memory
-- Smart Forecast
-- Automation Center
-
-Technology
-
-- Web Application
-- Arabic RTL Interface
-- Firebase
-- Modular Architecture
-- AI Integration
-
-Security & Reliability
-
-- Merchant data isolation
-- Role-based permissions
-- Backup and recovery
-- Activity logs
-- Human approval for sensitive operations
-- Real-world testing
-
-Development Principles
-
-- Mobile-first responsive design
-- Accurate financial calculations
-- Gradual development
-- Free tools during the initial stage
-- No paid services without approval
-
-Project Status
-
-Initial foundation and architecture planning.
-
----
-
-NEXORA AI — Intelligent Business Operating System
-First Cloudflare build trigger
-Trigger second build
+**Important:** Older documents describing NEXORA AI as an initial skeleton are obsolete. Always use MASTER_PLAN.md as the source of truth.
