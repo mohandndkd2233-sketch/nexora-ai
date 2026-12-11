@@ -60,7 +60,7 @@ Status meanings: **Done** = implemented and tested; **Built / verify** = code ex
 - [x] Owner-only ticket list/status/reply and feedback review API routes.
 - [x] Merchant support feedback form and persistence API.
 - [x] Safe connection diagnostics for Firebase client and Store API health.
-- [ ] Connect owner dashboard UI to owner support endpoints (owner dashboard source repository is not currently connected).
+- [x] Connect both owner dashboard entry points to support ticket and feedback review endpoints.
 - [ ] Deploy main app and Store API support changes; verify real active-merchant flows.
 - [ ] Test ticket privacy, owner replies/status changes and feedback across two merchants.
 - [ ] Verify support AI flow and mobile/desktop UI in production.
