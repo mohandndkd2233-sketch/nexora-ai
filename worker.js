@@ -415,6 +415,108 @@ function extractGovernorateAndAddress(order) {
 
 
 // =====================================
+// Structured WhatsApp evidence (deterministic field recovery)
+// =====================================
+function extractStructuredOrderEvidence(message) {
+  const source = normalizeWhatsAppDigits(String(message || ""))
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  const lines = source.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const valueAfter = pattern => {
+    const line = lines.find(item => pattern.test(item));
+    if (!line) return "";
+    return line.replace(pattern, "").replace(/^[\s:：/\\-]+/, "").trim();
+  };
+  const name = valueAfter(/^(?:اسم\s+العميل|الاسم)\s*[:：]?/i) ||
+    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i);
+  const governorateLine = valueAfter(/^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i);
+  const addressLine = valueAfter(/^(?:العنوان)\s*[:：]?/i);
+  const detectedGovernorate = findGovernorate(governorateLine || source);
+  let address = addressLine;
+  if (!address && governorateLine && detectedGovernorate) {
+    address = cleanLocationText(removeGovernorateFromText(governorateLine, detectedGovernorate));
+  }
+  const phoneCandidates = [];
+  const labelledPhones = lines.filter(line => /(?:رقم\s*(?:الهاتف|تليفون)|الهاتف|موبايل)/i.test(line));
+  for (const line of labelledPhones) {
+    const matches = line.match(/(?:\+?20\s*)?(?:0?1[0125])(?:[\s-]*\d){8}/g) || [];
+    phoneCandidates.push(...matches);
+  }
+  if (!phoneCandidates.length) {
+    const matches = source.match(/(?:\+?20\s*)?(?:0?1[0125])(?:[\s-]*\d){8}/g) || [];
+    phoneCandidates.push(...matches);
+  }
+  const phones = [...new Set(phoneCandidates.map(normalizeEgyptianPhone).filter(Boolean))];
+
+  let product = null;
+  const quantityLine = lines.find(line => /(?:^|\s)\d+\s*(?:قطعة|قطع|قطعه|قطعات)\s+/i.test(line));
+  if (quantityLine) {
+    const match = quantityLine.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+?)(?:\s*\([^)]*\))?$/i);
+    if (match) product = { name: match[2].trim(), quantity: Number(match[1]) };
+  }
+  if (!product) {
+    const candidateLines = lines.filter(line =>
+      !/^(?:صيدليه|صيدلية|محل|اسم\s+العميل|الاسم|رقم\s|رقم#|رقم الهاتف|رقم هاتف بديل|المحافظة|محافظه|العنوان|الاجمالي|الإجمالي|الاجمالي|الاستاذ|الأستاذ|السيد)\b/i.test(line) &&
+      !/^#?\d{1,8}$/.test(line) &&
+      !/(?:\d+\s*[x×*]\s*\d|\d{7,}|اجمالي|الإجمالي|الشحن|الخصم)/i.test(line)
+    );
+    const likelyProduct = candidateLines.find(line => /(?:لوشن|كريم|شامبو|قطعة|منتج|ايفر|ايفري|دواء)/i.test(line));
+    if (likelyProduct) product = { name: likelyProduct.trim(), quantity: null };
+  }
+
+  const equation = source.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)/i);
+  const explicitNoDiscount = /(?:بدون\s+خصم|لا\s+يوجد\s+خصم|خصم\s*(?:صفر|0)\b)/i.test(source);
+  const explicitShippingZero = /(?:بدون\s+شحن|الشحن\s*(?:مجاني|صفر|0)\b)/i.test(source);
+  const orderReference = source.match(/(?:^|\n)\s*#\s*(\d{1,8})\b|(?:رقم)\s*(\d{1,8})\b/i);
+
+  return {
+    customerName: name,
+    phones,
+    governorate: detectedGovernorate?.name || "",
+    address,
+    products: product ? [{
+      name: product.name,
+      quantity: product.quantity,
+      unitPrice: equation ? Number(equation[2]) : null,
+      variant: ""
+    }] : [],
+    discount: explicitNoDiscount ? 0 : null,
+    shipping: explicitShippingZero ? 0 : null,
+    note: [
+      orderReference ? "مرجع الطلب: " + orderReference[1] : "",
+      equation ? "معادلة السعر الواردة: " + equation[0] : "",
+      /(?:الإجمالي|الاجمالي)\s*[:：]?\s*\d+(?:\.\d{1,2})?/i.test(source)
+        ? "إجمالي المصدر مذكور في الرسالة؛ يلزم مطابقته مع تفاصيل المنتجات والشحن."
+        : ""
+    ].filter(Boolean).join(" | ")
+  };
+}
+
+function applyStructuredOrderEvidence(order, message) {
+  const evidence = extractStructuredOrderEvidence(message);
+  const result = { ...order };
+  if (evidence.customerName) result.customerName = evidence.customerName;
+  if (evidence.phones.length) result.phones = evidence.phones;
+  if (evidence.governorate) result.governorate = evidence.governorate;
+  if (evidence.address) result.address = evidence.address;
+  if (evidence.products.length) {
+    const existing = Array.isArray(order.products) ? order.products : [];
+    const modelProduct = existing.find(item =>
+      item && normalizeArabicText(item.name) === normalizeArabicText(evidence.products[0].name)
+    );
+    result.products = [{
+      ...(modelProduct || {}),
+      ...evidence.products[0],
+      unitPrice: evidence.products[0].unitPrice ?? modelProduct?.unitPrice ?? null
+    }];
+  }
+  if (evidence.discount !== null) result.discount = 0;
+  if (evidence.shipping !== null) result.shipping = 0;
+  if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
+  return result;
+}
+
+
+// =====================================
 // 7. استخراج الطلبات من رد Granite
 // =====================================
 
@@ -1300,7 +1402,8 @@ export default {
           }
 
           for (const order of groupOrders) {
-            const normalized = normalizeOrder(preserveDeliveryArea(order, groupMessage));
+            const evidenceMergedOrder = applyStructuredOrderEvidence(order, groupMessage);
+            const normalized = normalizeOrder(preserveDeliveryArea(evidenceMergedOrder, groupMessage));
             const allProductPricesKnown = normalized.products.length > 0 &&
               normalized.products.every(product => product.unitPrice !== null && product.unitPrice !== undefined);
             if (allProductPricesKnown) {
