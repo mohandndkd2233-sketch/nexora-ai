@@ -409,39 +409,36 @@ function parseModelOrders(output) {
 // 8. مراجعة وتنظيف الطلب
 // =====================================
 
+function normalizeEgyptianPhone(value) {
+  let phone = String(value || "")
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/\D/g, "");
+
+  if (phone.startsWith("0020")) phone = "0" + phone.slice(4);
+  else if (phone.startsWith("20") && phone.length === 12) phone = "0" + phone.slice(2);
+  else if (/^1[0125]\d{8}$/.test(phone)) phone = "0" + phone;
+
+  return /^01[0125]\d{8}$/.test(phone) ? phone : "";
+}
+
 function normalizeOrder(order) {
-  if (
-    !order ||
-    typeof order !== "object" ||
-    Array.isArray(order)
-  ) {
+  if (!order || typeof order !== "object" || Array.isArray(order)) {
     throw new Error("Invalid order object");
   }
 
-  // فصل المحافظة والعنوان قبل المراجعة
-  const locationData =
-    extractGovernorateAndAddress(order);
+  const locationData = extractGovernorateAndAddress(order);
+  const rawPhones = Array.isArray(order.phones)
+    ? order.phones.filter(phone => phone !== null && phone !== undefined).map(phone => String(phone).trim()).filter(Boolean)
+    : [];
+  const validPhones = [...new Set(rawPhones.map(normalizeEgyptianPhone).filter(Boolean))];
+  const invalidPhoneCount = rawPhones.filter(phone => !normalizeEgyptianPhone(phone)).length;
 
   const normalized = {
-    customerName:
-      typeof order.customerName === "string"
-        ? order.customerName.trim()
-        : "",
-
-    phones: Array.isArray(order.phones)
-      ? order.phones
-          .filter(phone =>
-            phone !== null &&
-            phone !== undefined
-          )
-          .map(phone => String(phone).trim())
-          .filter(Boolean)
-      : [],
-
+    customerName: typeof order.customerName === "string" ? order.customerName.trim() : "",
+    phones: validPhones,
     governorate: locationData.governorate,
-
     address: locationData.address,
-
     products: Array.isArray(order.products)
       ? order.products.map(product => {
           const quantity =
@@ -451,7 +448,6 @@ function normalizeOrder(order) {
             Number.isFinite(Number(product.quantity))
               ? Number(product.quantity)
               : null;
-
           const unitPrice =
             product?.unitPrice !== null &&
             product?.unitPrice !== undefined &&
@@ -459,108 +455,59 @@ function normalizeOrder(order) {
             Number.isFinite(Number(product.unitPrice))
               ? Number(product.unitPrice)
               : null;
-
           return {
-            name:
-              typeof product?.name === "string"
-                ? product.name.trim()
-                : "",
-            variant:
-              typeof product?.variant === "string"
-                ? product.variant.trim()
-                : "",
+            name: typeof product?.name === "string" ? product.name.trim() : "",
+            variant: typeof product?.variant === "string" ? product.variant.trim() : "",
             quantity,
             unitPrice
           };
         })
       : [],
-
     shipping: null,
     discount: null,
-
-    note:
-      typeof order.note === "string"
-        ? order.note.trim()
-        : "",
-
+    note: typeof order.note === "string" ? order.note.trim() : "",
     missingFields: [],
     warnings: Array.isArray(order.warnings)
-      ? order.warnings.filter(
-          item => typeof item === "string"
-        )
+      ? order.warnings.filter(item => typeof item === "string")
       : []
   };
 
-  // مراجعة الشحن
-  if (
-    order.shipping !== null &&
-    order.shipping !== undefined &&
-    order.shipping !== ""
-  ) {
+  if (invalidPhoneCount > 0) {
+    normalized.warnings.push("يوجد رقم هاتف غير صالح أو غير مكتمل؛ راجعه يدويًا.");
+  }
+
+  if (order.shipping !== null && order.shipping !== undefined && order.shipping !== "") {
     const value = Number(order.shipping);
-
-    if (Number.isFinite(value) && value >= 0) {
-      normalized.shipping = value;
-    }
+    if (Number.isFinite(value) && value >= 0) normalized.shipping = value;
   }
 
-  // مراجعة الخصم
-  if (
-    order.discount !== null &&
-    order.discount !== undefined &&
-    order.discount !== ""
-  ) {
+  if (order.discount !== null && order.discount !== undefined && order.discount !== "") {
     const value = Number(order.discount);
-
-    if (Number.isFinite(value) && value >= 0) {
-      normalized.discount = value;
-    }
+    if (Number.isFinite(value) && value >= 0) normalized.discount = value;
   }
 
-  // اكتشاف النواقص من البيانات الفعلية فقط
   const missing = [];
-
-  if (!normalized.customerName) {
-    missing.push("customerName");
-  }
-
-  if (normalized.phones.length === 0) {
-    missing.push("phones");
-  }
-
-  if (!normalized.governorate) {
-    missing.push("governorate");
-  }
-
-  if (!normalized.address) {
-    missing.push("address");
-  }
-
-  if (normalized.products.length === 0) {
-    missing.push("products");
-  }
+  if (!normalized.customerName) missing.push("customerName");
+  if (normalized.phones.length === 0) missing.push("phones");
+  if (!normalized.governorate) missing.push("governorate");
+  if (!normalized.address) missing.push("address");
+  if (normalized.products.length === 0) missing.push("products");
 
   normalized.products.forEach((product, index) => {
-    if (!product.name) {
-      missing.push(`products[${index}].name`);
+    if (!product.name) missing.push("products[" + index + "].name");
+    if (product.quantity === null || !Number.isInteger(product.quantity) || product.quantity <= 0) {
+      missing.push("products[" + index + "].quantity");
     }
-
-    if (
-      product.quantity === null ||
-      product.quantity <= 0
-    ) {
-      missing.push(`products[${index}].quantity`);
-    }
-
-    if (
-      product.unitPrice === null ||
-      product.unitPrice < 0
-    ) {
-      missing.push(`products[${index}].unitPrice`);
+    if (product.unitPrice === null || product.unitPrice < 0) {
+      missing.push("products[" + index + "].unitPrice");
     }
   });
 
+  if (normalized.shipping === null) missing.push("shipping");
+  if (normalized.discount === null) missing.push("discount");
+
   normalized.missingFields = [...new Set(missing)];
+  normalized.warnings = [...new Set(normalized.warnings)];
 
   return normalized;
 }
@@ -1121,6 +1068,8 @@ export default {
 - لا تضف عنصرًا إلى products إلا إذا ورد اسم منتج أو وصف سلعة واضح مرتبط بكمية أو طلب شراء صريح. لا تحوّل أسماء المحافظات أو المدن أو المناطق أو الشوارع أو كلمات "التوصيل" و"الشحن" إلى أسماء منتجات.
 - إذا احتوت الرسالة على منتج واحد ثم تلتها عبارة توصيل أو عنوان، احتفظ بالمنتج المذكور فقط، وألحق بقية معلومات المكان بالعنوان.
 - لا تخترع الكمية أو السعر.
+- إذا لم يذكر العميل الكمية صراحة، اترك quantity = null؛ لا تفترض أن الكمية 1.
+- إذا لم يذكر العميل الشحن أو الخصم صراحة، اترك الحقل null؛ لا تفترض أن قيمته صفر.
 - استخرج اللون أو المقاس أو النوع كـ variant فقط إذا ذُكر صراحة، ولا تخترعه؛ وإلا اتركه فارغًا.
 - استخدم null عند عدم معرفة رقم.
 - لا تحسب الإجمالي.
