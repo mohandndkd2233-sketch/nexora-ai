@@ -193,7 +193,7 @@
         }
     }
 
-    function addProduct(product) {
+    function addProduct(product, variants = {}) {
         if (!product || product.available === false) return;
 
         const id = getProductId(product);
@@ -202,17 +202,14 @@
             return;
         }
 
-        const existing = state.items.find(item => {
-            return getProductId(item.product) === id;
-        });
+        const selectedColor = normalizeText(variants.color || "");
+        const selectedSize = normalizeText(variants.size || "");
+        const existing = state.items.find(item => getProductId(item.product) === id && item.color === selectedColor && item.size === selectedSize);
 
         if (existing) {
             existing.quantity += 1;
         } else {
-            state.items.push({
-                product: product,
-                quantity: 1
-            });
+            state.items.push({ product: product, quantity: 1, color: selectedColor, size: selectedSize });
         }
 
         render();
@@ -587,6 +584,7 @@
                         <div class="nx-item-price">
                             ${money(getProductPrice(product))}
                         </div>
+                        ${(item.color || item.size) ? '<div style="font-size:12px;color:#c2cada;margin-top:4px">' + (item.color ? 'اللون: ' + escapeHTML(item.color) : '') + (item.size ? ' · المقاس: ' + escapeHTML(item.size) : '') + '</div>' : ''}
 
                         <div class="nx-quantity">
                             <button data-action="minus"
@@ -737,7 +735,9 @@
             note,
             items: state.items.map(item => ({
                 productId: getProductId(item.product),
-                quantity: getItemQuantity(item)
+                quantity: getItemQuantity(item),
+                color: item.color || "",
+                size: item.size || ""
             }))
         };
 
