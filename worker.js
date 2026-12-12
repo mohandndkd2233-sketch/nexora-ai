@@ -839,7 +839,7 @@ export default {
               : [],
             possibleDuplicateOrdersCount: Number(sourceIntelligence.possibleDuplicateOrdersCount) || 0,
             uniqueCustomersCount: Number(sourceIntelligence.uniqueCustomersCount) || 0,
-            customerOrdersWithoutPhoneCount: Number(sourceIntelligence.customerOrdersWithoutPhoneCount) || 0,
+            customerOrdersWithoutPhoneCount: numericOrNull(sourceIntelligence.customerOrdersWithoutPhoneCount),
             governorateDemand30Days: Array.isArray(sourceIntelligence.governorateDemand30Days)
               ? sourceIntelligence.governorateDemand30Days.slice(0, 8).map(item => ({
                   governorate: String(item?.governorate || "غير محدد").slice(0, 60),
@@ -942,7 +942,7 @@ export default {
 - لا تذكر "السجلات المتأثرة: كل المنتجات" أو أي مجموعة سجلات واسعة ما لم تكن القائمة الكاملة متاحة صراحة في المصدر.
 - إذا لم يتوفر دليل أو سجل محدد لإجراء ما، استبعده من الخطة بدل صياغة احتمال كأنه حقيقة.
 - Smart Inventory: وضح أن الكميات محسوبة من الطلبات غير الملغاة المسجلة خلال آخر 30 يومًا وليست بالضرورة تحصيلًا أو طلبات مكتملة. اعرض المخزون الحالي ومعدل الطلب اليومي والتغطية التقديرية. اعتبر التغطية 90 يومًا فأكثر مؤشر حركة بطيئة نسبيًا فقط، ولا تصف كل المنتجات بأنها جيدة الحركة، ولا تقترح تعديلًا تلقائيًا للمخزون.
-- Customer Intelligence: اعرض uniqueCustomersCount باعتباره عدد العملاء الذين أمكن تمييزهم برقم هاتف صالح بعد توحيده خلال آخر 30 يومًا. اعرض repeatCustomersCount باعتباره عدد من لديهم طلبان أو أكثر في الفترة نفسها. وضح عدد الطلبات المستبعدة من عد العملاء لعدم وجود هاتف، ولا تخترع أسماء أو أعدادًا.
+- Customer Intelligence: اعرض uniqueCustomersCount باعتباره عدد العملاء الذين أمكن تمييزهم برقم هاتف صالح بعد توحيده خلال آخر 30 يومًا. اعرض repeatCustomersCount باعتباره عدد من لديهم طلبان أو أكثر في الفترة نفسها. اذكر customerOrdersWithoutPhoneCount فقط إذا كانت قيمته الرقمية متاحة صراحة؛ إذا كانت null أو غير متاحة، قل إن العدد غير متوفر في البيانات ولا تقل إنه صفر. لا تخترع أسماء أو أعدادًا.
 - Governorate Intelligence: اعرض governorateDemand30Days بعد توحيد اختلافات الكتابة الواضحة، ولا تفترض جودة التوصيل.
 - Smart Forecast: ميّز بين الإيراد والطلبات والتحصيل. استخدم متوسط التحصيل اليومي خلال 30 يومًا وتقديري 7 و30 يومًا كما وردت، واشرح أنها إسقاطات حسابية بسيطة وليست نموذجًا موسميًا أو ضمانًا للتحصيل.
 - Daily Briefing: ابدأ بأهم ثلاث أولويات مدعومة بالأرقام. افصل مراجعة بطء المخزون عن استكمال تكلفة البنود مجهولة التكلفة، ولا تدمجهما في توصية واحدة.
