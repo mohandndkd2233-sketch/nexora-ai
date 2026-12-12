@@ -872,6 +872,7 @@ export default {
                 }))
               : [],
             profitMarginAlertsCount: Number(sourceIntelligence.profitMarginAlertsCount) || 0,
+            slowMovingStockCount: Number(sourceIntelligence.slowMovingStockCount) || 0,
             slowMovingStock: Array.isArray(sourceIntelligence.slowMovingStock)
               ? sourceIntelligence.slowMovingStock.slice(0, 10).map(item => ({
                   name: String(item?.name || "منتج غير محدد").slice(0, 70),
