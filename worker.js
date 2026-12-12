@@ -467,7 +467,7 @@ function extractStructuredOrderEvidence(message) {
   // Product names must be supported by an actual goods-description line.
   // Packaging/shipping words and free-standing color/size choices are not products.
   const productLines = lines.filter(line =>
-    /(?:(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم|(?:^|\\s)زيت(?:\\s|$)|عطر|تيشيرت|قميص|بنطلون|حذاء|شنطة))/i.test(line) &&
+    /(?:(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم|(?:^|\s)زيت(?:\s|$)|عطر|تيشيرت|قميص|بنطلون|حذاء|شنطة))/i.test(line) &&
     !/(?:الشحن|التوصيل|كرتون|كرتونه|كرتونة)/i.test(line) &&
     !/^(?:اسم العميل|الاسم|رقم|المحافظة|محافظه|العنوان)/i.test(line)
   );
@@ -502,8 +502,8 @@ function extractStructuredOrderEvidence(message) {
   const explicitShippingZero = /(?:بدون\s+شحن|الشحن\s*(?:مجاني|صفر|0)\b)/i.test(source);
   const orderReference = source.match(/(?:^|\n)\s*#\s*(\d{1,8})\b|(?:رقم)\s*(\d{1,8})\b/i);
   const variantOnlyLine = lines.find(line =>
-    !/^(?:اسم\\s+العميل|الاسم|رقم|المحافظة|محافظه|العنوان)\\s*[:：]?/i.test(line) &&
-    /(?:اكس\\s*(?:لارج|سمول|ميديم|إل)|(?:^|\\s)(?:XL|XXL|L|M|S)(?:$|\\s)|كحلي|زيتي|أسود|اسود|أبيض|ابيض|أحمر|احمر)/i.test(line) &&
+    !/^(?:اسم\s+العميل|الاسم|رقم|المحافظة|محافظه|العنوان)\s*[:：]?/i.test(line) &&
+    /(?:اكس\s*(?:لارج|سمول|ميديم|إل)|(?:^|\s)(?:XL|XXL|L|M|S)(?:$|\s)|كحلي|زيتي|أسود|اسود|أبيض|ابيض|أحمر|احمر)/i.test(line) &&
     !/(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم)/i.test(line)
   );
   const structured = /^(?:اسم\s+العميل|الاسم|رقم\s+الهاتف|رقم\s+هاتف\s+بديل|المحافظة|محافظه|العنوان)\s*[:：]?/im.test(source) ||
