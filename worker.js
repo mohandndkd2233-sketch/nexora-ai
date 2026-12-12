@@ -1217,7 +1217,7 @@ export default {
                   }
                 ],
                 temperature: 0.1,
-                max_tokens: 1800
+                max_tokens: 2500
               }
             );
           } catch (error) {
