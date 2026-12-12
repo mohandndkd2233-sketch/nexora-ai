@@ -117,6 +117,10 @@
         return Math.max(1, Number(item.quantity) || 1);
     }
 
+    function getCartItemKey(item) {
+        return [getProductId(item.product), item.color || "", item.size || ""].map(encodeURIComponent).join("::");
+    }
+
     function getCartTotal() {
         return state.items.reduce((total, item) => {
             return total +
@@ -217,27 +221,21 @@
     }
 
     function changeQuantity(productId, amount) {
-        const item = state.items.find(entry => {
-            return getProductId(entry.product) === String(productId);
-        });
+        const item = state.items.find(entry => getCartItemKey(entry) === String(productId));
 
         if (!item) return;
 
         item.quantity += Number(amount);
 
         if (item.quantity <= 0) {
-            state.items = state.items.filter(entry => {
-                return getProductId(entry.product) !== String(productId);
-            });
+            state.items = state.items.filter(entry => getCartItemKey(entry) !== String(productId));
         }
 
         render();
     }
 
     function removeProduct(productId) {
-        state.items = state.items.filter(item => {
-            return getProductId(item.product) !== String(productId);
-        });
+        state.items = state.items.filter(item => getCartItemKey(item) !== String(productId));
 
         render();
                                  }
@@ -572,7 +570,7 @@
 
         container.innerHTML = state.items.map(item => {
             const product = item.product;
-            const id = escapeHTML(getProductId(product));
+            const id = escapeHTML(getCartItemKey(item));
 
             return `
                 <div class="nx-cart-item">
