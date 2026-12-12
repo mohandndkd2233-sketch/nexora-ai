@@ -137,19 +137,56 @@ function normalizeArabicText(value) {
 }
 
 function normalizeWhatsAppDigits(value) {
- return String(value || "").replace(/[٠-٩]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g,d=>String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+  return String(value || "")
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
 }
+
 function stripWhatsAppExportMetadata(input) {
- const original=String(input||""), lines=original.replace(/\r\n?/g,"\n").split("\n");
- const re=/^\s*[\u200e\u200f\u202a-\u202e\u2066-\u2069]*\[?(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4})(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
- const metadata={hasWhatsAppHeaders:false,messageHeadersCount:0,uniqueSenderCount:0,senderPhoneHeadersCount:0,timestampHeadersCount:0};
- const senders=new Set(), content=[]; let found=false;
- for(const raw of lines){const line=raw.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"");const m=line.match(re);
- if(m){found=true;metadata.messageHeadersCount++;metadata.timestampHeadersCount++;const sender=String(m[1]||"").trim(),body=String(m[2]||"");if(sender){senders.add(sender.toLowerCase());if(normalizeWhatsAppDigits(sender).replace(/\D/g,"").length>=10)metadata.senderPhoneHeadersCount++;}
- if(/^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة)/i.test(body.trim()))continue;content.push(body);
- }else if(!found||raw.trim())content.push(raw);}
- metadata.hasWhatsAppHeaders=found;metadata.uniqueSenderCount=senders.size;
- return {message:normalizeWhatsAppDigits(found?content.join("\n").trim():original.trim()),metadata};
+  const original = String(input || "");
+  const normalizedInput = normalizeWhatsAppDigits(original)
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/،/g, ",");
+  const lines = normalizedInput.replace(/\r\n?/g, "\n").split("\n");
+  const headerPattern = /^\s*\[?(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4})(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
+  const metadata = {
+    hasWhatsAppHeaders: false,
+    messageHeadersCount: 0,
+    uniqueSenderCount: 0,
+    senderPhoneHeadersCount: 0,
+    timestampHeadersCount: 0
+  };
+  const senders = new Set();
+  const contentLines = [];
+  let foundHeader = false;
+
+  for (const rawLine of lines) {
+    const match = rawLine.match(headerPattern);
+    if (match) {
+      foundHeader = true;
+      metadata.messageHeadersCount++;
+      metadata.timestampHeadersCount++;
+      const sender = String(match[1] || "").trim();
+      const body = String(match[2] || "");
+      if (sender) {
+        senders.add(sender.toLowerCase());
+        if (sender.replace(/\D/g, "").length >= 10) {
+          metadata.senderPhoneHeadersCount++;
+        }
+      }
+      if (/^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة)/i.test(body.trim())) {
+        continue;
+      }
+      contentLines.push(body);
+    } else if (!foundHeader || rawLine.trim()) {
+      contentLines.push(rawLine);
+    }
+  }
+
+  metadata.hasWhatsAppHeaders = foundHeader;
+  metadata.uniqueSenderCount = senders.size;
+  const body = foundHeader ? contentLines.join("\n").trim() : normalizedInput.trim();
+  return { message: body, metadata };
 }
 
 
@@ -1074,7 +1111,8 @@ export default {
 القواعد:
 
 - ضع كل طلب مستقل داخل orders.
-- لا تدمج طلبات عملاء مختلفين.\n- لا تعتبر اسم أو رقم مرسل رسالة واتساب هو العميل تلقائيًا؛ العميل هو الشخص المذكور داخل نص الطلب فقط.
+- لا تدمج طلبات عملاء مختلفين.
+- لا تعتبر اسم أو رقم مرسل رسالة واتساب هو العميل تلقائيًا؛ العميل هو الشخص المذكور داخل نص الطلب فقط.
 - الطلب الواحد يكون عنصرًا واحدًا داخل القائمة.
 - اجمع منتجات العميل الواحد داخل طلبه فقط.
 - استخرج أرقام الهواتف المرتبطة بكل طلب من محتوى الطلب فقط. رؤوس تصدير واتساب (المرسل والتاريخ والوقت) أزيلت مسبقًا ولا يجوز اعتبار أي رقم فيها رقم عميل.
@@ -1086,7 +1124,9 @@ export default {
 - إذا وردت عبارة مثل "التوصيل للقاهرة - مدينة نصر" أو "الشحن إلى الجيزة - فيصل"، استخرج المحافظة في governorate والمنطقة في address، وادمجها مع تفاصيل العنوان الأخرى. لا تضع عبارة التوصيل في variant أو note.
 - لا تنشئ variant إلا عند وجود اختيار واضح للسلعة نفسها؛ إذا لم يذكر العميل لونًا أو مقاسًا أو اختيارًا، اترك variant فارغًا تمامًا.
 - إذا كان اسم المنتج غير واضح، احتفظ بالنص كما ورد ولا تخترع اسمًا من الكتالوج.
-- حافظ على اسم المنتج كما ورد حرفيًا في نص العميل، ولا تستبدله باسم منتج قريب أو مشابه.\n- لا تخترع أي معلومة.
+- اكتب note فقط إذا احتوت الرسالة على معلومة صريحة تستحق الملاحظة؛ لا تنشئ ملاحظات عن نية العميل أو تناقضات غير مذكورة.
+- حافظ على اسم المنتج كما ورد حرفيًا في نص العميل، ولا تستبدله باسم منتج قريب أو مشابه.
+- لا تخترع أي معلومة.
 - لا تعتبر رقم الهاتف أو الشحن سعر منتج.
 - عبارات التوصيل والموقع مثل "التوصيل إلى القاهرة" أو "الشحن للقاهرة - مدينة نصر" أو "التوصيل للمنطقة..." ليست منتجات مطلقًا؛ استخرج المحافظة والمنطقة والعنوان منها وضعها في governorate وaddress.
 - لا تضف عنصرًا إلى products إلا إذا ورد اسم منتج أو وصف سلعة واضح مرتبط بكمية أو طلب شراء صريح. لا تحوّل أسماء المحافظات أو المدن أو المناطق أو الشوارع أو كلمات "التوصيل" و"الشحن" إلى أسماء منتجات.
