@@ -49,7 +49,7 @@ const EGYPT_GOVERNORATES = [
   },
   {
     name: "الدقهلية",
-    aliases: ["الدقهلية"]
+    aliases: ["الدقهلية", "الدقهليه", "دقهليه"]
   },
   {
     name: "الشرقية",
@@ -148,18 +148,31 @@ function stripWhatsAppExportMetadata(input) {
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .replace(/،/g, ",");
   const lines = normalizedInput.replace(/\r\n?/g, "\n").split("\n");
-  const headerPattern = /^\s*\[?(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4})(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
+  // WhatsApp exports occur in both formats:
+  // [1:09 pm, 26/11/2026] Sender: body
+  // [26/11/2026, 1:09 pm] Sender: body
+  const headerPattern = /^\s*\[?(?:(?:\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\s*,\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})|(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}\s*,?\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?))\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
   const metadata = {
     hasWhatsAppHeaders: false,
     messageHeadersCount: 0,
     uniqueSenderCount: 0,
     senderPhoneHeadersCount: 0,
-    timestampHeadersCount: 0
+    timestampHeadersCount: 0,
+    ignoredNonOrderMessagesCount: 0,
+    continuationMessagesCount: 0
   };
-  const senderGroups = new Map();
+  const groups = [];
+  const senderKeys = new Set();
+  const lastGroupBySender = new Map();
   const preamble = [];
   let currentGroup = null;
   let foundHeader = false;
+
+  const isSystemOrAcknowledgement = body =>
+    /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام|شكرا|شكرًا|شكراً|👍|👌|✅)[.!؟\s]*$/i.test(String(body || "").trim());
+
+  const isClearContinuation = body =>
+    /^(?:وبالمناسبة|وبالنسبة|استكمال|تكملة|تعديل على الطلب|تصحيح الطلب|رقم العميل\s*[:：]|رقم الهاتف(?:\s+البديل)?\s*[:：]|العنوان\s*[:：]|المحافظة\s*[:：]|الاسم\s*[:：]|اسم العميل\s*[:：])/i.test(String(body || "").trim());
 
   for (const rawLine of lines) {
     const match = rawLine.match(headerPattern);
@@ -169,22 +182,35 @@ function stripWhatsAppExportMetadata(input) {
       metadata.timestampHeadersCount++;
       const sender = String(match[1] || "").trim();
       const senderKey = sender.toLocaleLowerCase();
-      if (sender && !senderGroups.has(senderKey)) {
-        senderGroups.set(senderKey, {
-          groupId: "speaker-" + (senderGroups.size + 1),
-          messages: []
-        });
-      }
-      if (sender) currentGroup = senderGroups.get(senderKey);
-      const body = String(match[2] || "");
+      if (sender) senderKeys.add(senderKey);
+      const body = String(match[2] || "").trim();
+
       if (sender && sender.replace(/\D/g, "").length >= 10) {
         metadata.senderPhoneHeadersCount++;
       }
-      if (/^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة)/i.test(body.trim())) {
+      if (isSystemOrAcknowledgement(body)) {
+        metadata.ignoredNonOrderMessagesCount++;
+        currentGroup = null;
         continue;
       }
-      if (currentGroup) currentGroup.messages.push(body);
-      else preamble.push(body);
+
+      // Each timestamped message is a separate unit by default. Only explicit
+      // continuation language may be attached to the previous message by the
+      // same sender. This prevents a sender who forwards many orders from
+      // having all customers merged into one AI extraction request.
+      const previous = lastGroupBySender.get(senderKey);
+      if (previous && isClearContinuation(body)) {
+        previous.messages.push(body);
+        metadata.continuationMessagesCount++;
+        currentGroup = previous;
+      } else {
+        currentGroup = {
+          groupId: "message-" + metadata.messageHeadersCount,
+          messages: [body]
+        };
+        groups.push(currentGroup);
+        if (sender) lastGroupBySender.set(senderKey, currentGroup);
+      }
     } else if (!foundHeader) {
       if (rawLine.trim()) preamble.push(rawLine);
     } else if (rawLine.trim() && currentGroup) {
@@ -193,21 +219,24 @@ function stripWhatsAppExportMetadata(input) {
   }
 
   metadata.hasWhatsAppHeaders = foundHeader;
-  metadata.uniqueSenderCount = senderGroups.size;
-  const groups = foundHeader
-    ? [...senderGroups.values()].map(group => ({
+  metadata.uniqueSenderCount = senderKeys.size;
+  const normalizedGroups = foundHeader
+    ? groups.map(group => ({
         groupId: group.groupId,
         message: group.messages.join("\n").trim()
       })).filter(group => group.message)
-    : [{ groupId: "speaker-1", message: normalizedInput.trim() }];
+    : [{ groupId: "message-1", message: normalizedInput.trim() }];
 
   if (preamble.length) {
-    groups.unshift({ groupId: "speaker-unassigned", message: preamble.join("\n").trim() });
+    normalizedGroups.unshift({
+      groupId: "message-unassigned",
+      message: preamble.join("\n").trim()
+    });
   }
 
   return {
-    message: groups.map(group => group.message).join("\n\n"),
-    groups,
+    message: normalizedGroups.map(group => group.message).join("\n\n"),
+    groups: normalizedGroups,
     metadata
   };
 }
@@ -382,6 +411,121 @@ function extractGovernorateAndAddress(order) {
     governorate: governorateText,
     address: addressText
   };
+}
+
+
+// =====================================
+// Structured WhatsApp evidence (deterministic field recovery)
+// =====================================
+function extractStructuredOrderEvidence(message) {
+  const source = normalizeWhatsAppDigits(String(message || ""))
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  const lines = source.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const valueAfter = pattern => {
+    const line = lines.find(item => pattern.test(item));
+    if (!line) return "";
+    return line.replace(pattern, "").replace(/^[\s:：/\\-]+/, "").trim();
+  };
+  const name = (valueAfter(/^(?:اسم\s+العميل|الاسم)\s*[:：]?/i) ||
+    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i)).replace(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i, "").trim();
+  const governorateLine = valueAfter(/^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i);
+  const addressLine = valueAfter(/^(?:العنوان)\s*[:：]?/i);
+  const detectedGovernorate = findGovernorate(governorateLine || source);
+  let address = addressLine;
+  if (!address && governorateLine && detectedGovernorate) {
+    address = cleanLocationText(removeGovernorateFromText(governorateLine, detectedGovernorate));
+  }
+  if (!address && detectedGovernorate) {
+    const governorateIndex = lines.findIndex(line =>
+      /^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i.test(line)
+    );
+    if (governorateIndex >= 0) {
+      const locationLines = [];
+      for (const line of lines.slice(governorateIndex + 1)) {
+        if (/(?:رقم\s*(?:الهاتف|تليفون)|^0?1[0125][\d\s-]{8,}$|^\+?20\s*1[0125]|^\d+\s*(?:قطعة|قطع|قطعه)|الاتفاق|الشحن|الاجمالي|الإجمالي|\d+\s*[x×*]\s*\d)/i.test(line)) break;
+        if (/^(?:مدينة|مدينه|مركز|قرية|قريه|منطقة|ناحية|عند)(?:\s|$)/.test(line)) locationLines.push(line);
+      }
+      if (locationLines.length) address = cleanLocationText(locationLines.join(" "));
+    }
+  }
+  const phoneCandidates = [];
+  const labelledPhones = lines.filter(line => /(?:رقم\s*(?:الهاتف|تليفون)|الهاتف|موبايل)/i.test(line));
+  for (const line of labelledPhones) {
+    const matches = line.match(/(?:\+?20\s*)?(?:0?1[0125])(?:[\s-]*\d){8}/g) || [];
+    phoneCandidates.push(...matches);
+  }
+  if (!phoneCandidates.length) {
+    const matches = source.match(/(?:\+?20\s*)?(?:0?1[0125])(?:[\s-]*\d){8}/g) || [];
+    phoneCandidates.push(...matches);
+  }
+  const phones = [...new Set(phoneCandidates.map(normalizeEgyptianPhone).filter(Boolean))];
+
+  let product = null;
+  const quantityLine = lines.find(line => /(?:^|\s)\d+\s*(?:قطعة|قطع|قطعه|قطعات)\s+/i.test(line));
+  if (quantityLine) {
+    const match = quantityLine.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+?)(?:\s*\([^)]*\))?$/i);
+    if (match) product = { name: match[2].trim(), quantity: Number(match[1]) };
+  }
+  if (!product) {
+    const candidateLines = lines.filter(line =>
+      !/^(?:صيدليه|صيدلية|محل|اسم\s+العميل|الاسم|رقم\s|رقم#|رقم الهاتف|رقم هاتف بديل|المحافظة|محافظه|العنوان|الاجمالي|الإجمالي|الاجمالي|الاستاذ|الأستاذ|السيد)\b/i.test(line) &&
+      !/^#?\d{1,8}$/.test(line) &&
+      !/(?:\d+\s*[x×*]\s*\d|\d{7,}|اجمالي|الإجمالي|الشحن|الخصم)/i.test(line)
+    );
+    const likelyProduct = candidateLines.find(line => /(?:لوشن|كريم|شامبو|قطعة|منتج|ايفر|ايفري|دواء)/i.test(line));
+    if (likelyProduct) product = { name: likelyProduct.trim(), quantity: null };
+  }
+
+  const equation = source.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)/i);
+  const explicitNoDiscount = /(?:بدون\s+خصم|لا\s+يوجد\s+خصم|خصم\s*(?:صفر|0)\b)/i.test(source);
+  const explicitShippingZero = /(?:بدون\s+شحن|الشحن\s*(?:مجاني|صفر|0)\b)/i.test(source);
+  const orderReference = source.match(/(?:^|\n)\s*#\s*(\d{1,8})\b|(?:رقم)\s*(\d{1,8})\b/i);
+
+  return {
+    customerName: name,
+    phones,
+    governorate: detectedGovernorate?.name || "",
+    address,
+    products: product ? [{
+      name: product.name,
+      quantity: product.quantity,
+      unitPrice: equation ? Number(equation[2]) : null,
+      variant: ""
+    }] : [],
+    discount: explicitNoDiscount ? 0 : null,
+    shipping: explicitShippingZero ? 0 : null,
+    note: [
+      orderReference ? "مرجع الطلب: " + (orderReference[1] || orderReference[2]) : "",
+      equation ? "معادلة السعر الواردة: " + equation[0] : "",
+      /(?:الإجمالي|الاجمالي)\s*[:：]?\s*\d+(?:\.\d{1,2})?/i.test(source)
+        ? "إجمالي المصدر مذكور في الرسالة؛ يلزم مطابقته مع تفاصيل المنتجات والشحن."
+        : ""
+    ].filter(Boolean).join(" | ")
+  };
+}
+
+function applyStructuredOrderEvidence(order, message) {
+  const evidence = extractStructuredOrderEvidence(message);
+  const result = { ...order };
+  if (evidence.customerName) result.customerName = evidence.customerName;
+  if (evidence.phones.length) result.phones = evidence.phones;
+  if (evidence.governorate) result.governorate = evidence.governorate;
+  if (evidence.address) result.address = evidence.address;
+  if (evidence.products.length) {
+    const existing = Array.isArray(order.products) ? order.products : [];
+    const modelProduct = existing.find(item =>
+      item && normalizeArabicText(item.name) === normalizeArabicText(evidence.products[0].name)
+    );
+    result.products = [{
+      ...(modelProduct || {}),
+      ...evidence.products[0],
+      unitPrice: evidence.products[0].unitPrice
+    }];
+  }
+  if (evidence.discount !== null) result.discount = 0;
+  if (evidence.shipping !== null) result.shipping = 0;
+  if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
+  return result;
 }
 
 
@@ -1144,6 +1288,16 @@ export default {
 
 - ضع كل طلب مستقل داخل orders.
 - لا تدمج طلبات عملاء مختلفين.
+- تصدير واتساب قد يحتوي على عدة رسائل مستقلة من نفس رقم المرسل؛ كل رسالة مؤرخة تُعامل كطلب مستقل افتراضيًا، ولا تدمجها لمجرد تطابق المرسل.
+- قد تكون رسالة قصيرة لاحقة استكمالًا للطلب السابق فقط إذا كانت صياغتها صريحة مثل "وبالمناسبة" أو "رقم العميل:" أو "العنوان:"؛ لا تنقل أي حقل من رسالة أخرى دون هذا الدليل.
+- في الرسائل المنظمة: استخرج اسم العميل فقط من السطر المسمى "اسم العميل:" أو "الاسم:"، والهاتف من "رقم الهاتف:" و"رقم هاتف بديل:"، والمحافظة من "المحافظة:" أو "محافظة"، والعنوان من "العنوان:". لا تستخدم رقم الطلب أو اسم الصيدلية/المحل كاسم عميل.
+- السطور مثل "صيدليه" أو اسم قناة/جهة التوزيع ليست اسم منتج إذا تبعها اسم سلعة واضح.
+- السطر الذي يحتوي رقمًا مرجعيًا مثل "#62" أو "رقم 236" هو مرجع للطلب وليس كمية أو سعرًا أو هاتفًا؛ احتفظ به في الملاحظات إن لم يوجد حقل مرجعي مستقل.
+- لا تعتبر "الإجمالي" سعر الوحدة. إذا ذُكر إجمالي فقط، اترك سعر الوحدة والكمية مجهولين ما لم يردا صراحة.
+- إذا وردت معادلة واضحة مثل "24*45.75=1098" فاستخرج الكمية 24 وسعر الوحدة 45.75، ولا تستنتج الشحن إلا إذا ذُكر مبلغ الشحن صراحة.
+- إذا ورد "1098+50 الإجمالي 1148" وكان السياق يثبت أن 50 هو مبلغ مضاف للشحن، يمكن استخراج الشحن 50؛ أما الفرق الحسابي وحده فلا يكفي لاستنتاج الشحن.
+- "زيتي كحلي اكس لارج" اختيار/متغير للمنتج وليس اسم عميل أو عنوانًا. لا تستنتج اسم المنتج من اسم العميل أو العكس.
+- إذا تعذر الفصل بين اسم المنتج والمتغير أو تعارض الإجمالي مع الكمية والسعر، احتفظ بالمعلومة في الملاحظات وأوقف الاعتماد للمراجعة بدل التخمين.
 - لا تعتبر اسم أو رقم مرسل رسالة واتساب هو العميل تلقائيًا؛ العميل هو الشخص المذكور داخل نص الطلب فقط.
 - الطلب الواحد يكون عنصرًا واحدًا داخل القائمة.
 - اجمع منتجات العميل الواحد داخل طلبه فقط.
@@ -1261,7 +1415,8 @@ export default {
           }
 
           for (const order of groupOrders) {
-            const normalized = normalizeOrder(preserveDeliveryArea(order, groupMessage));
+            const evidenceMergedOrder = applyStructuredOrderEvidence(order, groupMessage);
+            const normalized = normalizeOrder(preserveDeliveryArea(evidenceMergedOrder, groupMessage));
             const allProductPricesKnown = normalized.products.length > 0 &&
               normalized.products.every(product => product.unitPrice !== null && product.unitPrice !== undefined);
             if (allProductPricesKnown) {
