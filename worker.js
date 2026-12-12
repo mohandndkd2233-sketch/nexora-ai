@@ -464,23 +464,29 @@ function extractStructuredOrderEvidence(message) {
   }
   const phones = [...new Set(phoneCandidates.map(normalizeEgyptianPhone).filter(Boolean))];
 
-  // Product names must be supported by an actual goods-description line.
-  // Packaging/shipping words and free-standing color/size choices are not products.
-  const productLines = lines.filter(line =>
-    /(?:(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم|(?:^|\s)زيت(?:\s|$)|عطر|تيشيرت|قميص|بنطلون|حذاء|شنطة))/i.test(line) &&
-    !/(?:الشحن|التوصيل|كرتون|كرتونه|كرتونة)/i.test(line) &&
-    !/^(?:اسم العميل|الاسم|رقم|المحافظة|محافظه|العنوان)/i.test(line)
+  // Use the message structure to identify a product line without requiring
+  // the item to exist in the merchant catalog or in a hard-coded product dictionary.
+  const isVariantLine = line =>
+    /(?:اكس\s*(?:لارج|سمول|ميديم|إل)|(?:^|\s)(?:XL|XXL|L|M|S)(?:$|\s)|كحلي|زيتي|أسود|اسود|أبيض|ابيض|أحمر|احمر)/i.test(line) &&
+    !/(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم)/i.test(line);
+  const productCandidates = lines.filter(line =>
+    !/^(?:صيدليه|صيدلية|محل|اسم\s+العميل|الاسم|رقم\b|المحافظة|محافظه|العنوان|الأستاذ|الاستاذ|السيد|مركز\b|قرية\b|قريه\b|مدينة\b|مدينه\b|منطقة\b|ناحية\b|عند\b|الاتفاق\b|الشحن\b|مصاريف\s+الشحن\b|التوصيل\b|الكمية\b|الكميه\b|الاجمالي\b|الإجمالي\b|خصم\b|الخصم\b)/i.test(line) &&
+    !/^#?\d{1,8}$/.test(line) &&
+    !/^\+?20[\s-]*1|^0?1[0125][\d\s-]{8,}$/.test(line) &&
+    !/(?:\d+\s*[x×*]\s*\d+\s*=|\d{7,}|(?:الإجمالي|الاجمالي)\s*[:：]?\s*\d)/i.test(line) &&
+    !/(?:كرتون|كرتونه|كرتونة)/i.test(line) &&
+    !/التاريخ/i.test(line) &&
+    !isVariantLine(line)
   );
   let product = null;
-  if (productLines.length === 1) {
-    const line = productLines[0];
+  if (productCandidates.length === 1) {
+    const line = productCandidates[0];
     const quantityMatch = line.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+)$/i);
     product = {
       name: (quantityMatch ? quantityMatch[2] : line).replace(/\s*\([^)]*\)\s*$/, "").trim(),
       quantity: quantityMatch ? Number(quantityMatch[1]) : null
     };
   }
-
   const equation = source.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)/i);
   // An equation is usable as a unit price only when a product is independently identified.
   if (product && equation) {
@@ -501,10 +507,8 @@ function extractStructuredOrderEvidence(message) {
   const explicitNoDiscount = /(?:بدون\s+خصم|لا\s+يوجد\s+خصم|خصم\s*(?:صفر|0)\b)/i.test(source);
   const explicitShippingZero = /(?:بدون\s+شحن|الشحن\s*(?:مجاني|صفر|0)\b)/i.test(source);
   const orderReference = source.match(/(?:^|\n)\s*#\s*(\d{1,8})\b|(?:رقم)\s*(\d{1,8})\b/i);
-  const variantOnlyLine = lines.find(line =>
-    !/^(?:اسم\s+العميل|الاسم|رقم|المحافظة|محافظه|العنوان)\s*[:：]?/i.test(line) &&
-    /(?:اكس\s*(?:لارج|سمول|ميديم|إل)|(?:^|\s)(?:XL|XXL|L|M|S)(?:$|\s)|كحلي|زيتي|أسود|اسود|أبيض|ابيض|أحمر|احمر)/i.test(line) &&
-    !/(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم)/i.test(line)
+  const variantOnlyLine = lines.find(line => isVariantLine(line) &&
+    !/^(?:اسم\s+العميل|الاسم|رقم|المحافظة|محافظه|العنوان)\s*[:：]?/i.test(line)
   );
   const structured = /^(?:اسم\s+العميل|الاسم|رقم\s+الهاتف|رقم\s+هاتف\s+بديل|المحافظة|محافظه|العنوان)\s*[:：]?/im.test(source) ||
     /(?:\d+\s*[x×*]\s*\d+\s*=|\d+\s*(?:قطعة|قطع|قطعه))/i.test(source);
