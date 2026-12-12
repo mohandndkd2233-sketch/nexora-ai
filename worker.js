@@ -156,8 +156,9 @@ function stripWhatsAppExportMetadata(input) {
     senderPhoneHeadersCount: 0,
     timestampHeadersCount: 0
   };
-  const senders = new Set();
-  const contentLines = [];
+  const senderGroups = new Map();
+  const preamble = [];
+  let currentGroup = null;
   let foundHeader = false;
 
   for (const rawLine of lines) {
@@ -167,26 +168,48 @@ function stripWhatsAppExportMetadata(input) {
       metadata.messageHeadersCount++;
       metadata.timestampHeadersCount++;
       const sender = String(match[1] || "").trim();
+      const senderKey = sender.toLocaleLowerCase();
+      if (sender && !senderGroups.has(senderKey)) {
+        senderGroups.set(senderKey, {
+          groupId: "speaker-" + (senderGroups.size + 1),
+          messages: []
+        });
+      }
+      if (sender) currentGroup = senderGroups.get(senderKey);
       const body = String(match[2] || "");
-      if (sender) {
-        senders.add(sender.toLowerCase());
-        if (sender.replace(/\D/g, "").length >= 10) {
-          metadata.senderPhoneHeadersCount++;
-        }
+      if (sender && sender.replace(/\D/g, "").length >= 10) {
+        metadata.senderPhoneHeadersCount++;
       }
       if (/^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة)/i.test(body.trim())) {
         continue;
       }
-      contentLines.push(body);
-    } else if (!foundHeader || rawLine.trim()) {
-      contentLines.push(rawLine);
+      if (currentGroup) currentGroup.messages.push(body);
+      else preamble.push(body);
+    } else if (!foundHeader) {
+      if (rawLine.trim()) preamble.push(rawLine);
+    } else if (rawLine.trim() && currentGroup) {
+      currentGroup.messages.push(rawLine);
     }
   }
 
   metadata.hasWhatsAppHeaders = foundHeader;
-  metadata.uniqueSenderCount = senders.size;
-  const body = foundHeader ? contentLines.join("\n").trim() : normalizedInput.trim();
-  return { message: body, metadata };
+  metadata.uniqueSenderCount = senderGroups.size;
+  const groups = foundHeader
+    ? [...senderGroups.values()].map(group => ({
+        groupId: group.groupId,
+        message: group.messages.join("\n").trim()
+      })).filter(group => group.message)
+    : [{ groupId: "speaker-1", message: normalizedInput.trim() }];
+
+  if (preamble.length) {
+    groups.unshift({ groupId: "speaker-unassigned", message: preamble.join("\n").trim() });
+  }
+
+  return {
+    message: groups.map(group => group.message).join("\n\n"),
+    groups,
+    metadata
+  };
 }
 
 
@@ -741,11 +764,20 @@ export default {
       }
 
       let sourceMetadata = { hasWhatsAppHeaders:false, messageHeadersCount:0, uniqueSenderCount:0, senderPhoneHeadersCount:0, timestampHeadersCount:0 };
+      let analysisGroups = [];
       if (mode === "orders") {
         const separated = stripWhatsAppExportMetadata(message);
         message = separated.message;
         sourceMetadata = separated.metadata;
-        if (!message) return json({ error:"لم يتبق محتوى طلب بعد عزل بيانات تصدير واتساب", stage:"EMPTY_ORDER_CONTENT", sourceMetadata },400);
+        analysisGroups = separated.groups;
+        if (!message || !analysisGroups.length) return json({ error:"لم يتبق محتوى طلب بعد عزل بيانات تصدير واتساب", stage:"EMPTY_ORDER_CONTENT", sourceMetadata },400);
+        if (analysisGroups.length > 12) {
+          return json({
+            error:"ملف واتساب يحتوي على أكثر من 12 متحدثًا مختلفًا. قسّم التصدير إلى أجزاء أصغر لتجنب خلط الطلبات.",
+            stage:"TOO_MANY_SPEAKER_GROUPS",
+            sourceMetadata
+          },413);
+        }
       }
 
       if (mode === "business") {
@@ -1162,103 +1194,95 @@ export default {
 
 
       // =====================================
-      // الاتصال بـ Granite
+      // تحليل كل مجموعة مرسل على حدة لمنع انتقال بيانات عميل إلى آخر
       // =====================================
 
-      let result;
+      const extractedOrders = [];
 
       try {
-        result = await env.AI.run(
-          "@cf/ibm-granite/granite-4.0-h-micro",
-          {
-            messages: [
+        for (const group of analysisGroups) {
+          const groupMessage = String(group.message || "").trim();
+          if (!groupMessage) continue;
+
+          let result;
+          try {
+            result = await env.AI.run(
+              "@cf/ibm-granite/granite-4.0-h-micro",
               {
-                role: "system",
-                content: systemPrompt
-              },
-              {
-                role: "user",
-                content: message
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  {
+                    role: "user",
+                    content: "حلل هذه المجموعة وحدها. لا تستخدم أي بيانات من مجموعة أخرى. الرسائل التالية من نفس المتحدث في التصدير، وقد تكون الرسائل اللاحقة استكمالًا للطلب السابق أو طلبًا آخر. لا تستخدم هوية المتحدث كاسم أو هاتف للعميل.\n\n" + groupMessage
+                  }
+                ],
+                temperature: 0.1,
+                max_tokens: 2500
               }
-            ],
-            temperature: 0.1,
-            max_tokens: 2500
+            );
+          } catch (error) {
+            return json({
+              error: "Could not connect to Workers AI",
+              stage: "AI_REQUEST",
+              groupId: group.groupId
+            }, 502);
           }
-        );
 
-      } catch (error) {
-        return json({
-          error: "Could not connect to Workers AI",
-          stage: "AI_REQUEST",
-        }, 502);
-      }
+          let output = "";
+          if (typeof result === "string") {
+            output = result.trim();
+          } else {
+            const content =
+              result?.response ??
+              result?.choices?.[0]?.message?.content ??
+              result?.choices?.[0]?.text ??
+              "";
+            output = typeof content === "string" ? content.trim() : "";
+          }
 
+          if (!output) {
+            return json({
+              error: "Granite returned an empty response",
+              stage: "EMPTY_RESPONSE",
+              groupId: group.groupId
+            }, 502);
+          }
 
-      // =====================================
-      // قراءة رد النموذج
-      // =====================================
+          let groupOrders;
+          try {
+            groupOrders = parseModelOrders(output);
+          } catch (error) {
+            return json({
+              error: "Granite response could not be parsed",
+              stage: "JSON_PARSE",
+              groupId: group.groupId,
+              details: String(error.message || error)
+            }, 502);
+          }
 
-      let output = "";
-
-      if (typeof result === "string") {
-        output = result.trim();
-
-      } else {
-        const content =
-          result?.response ??
-          result?.choices?.[0]?.message?.content ??
-          result?.choices?.[0]?.text ??
-          "";
-
-        output = typeof content === "string"
-          ? content.trim()
-          : "";
-      }
-
-      if (!output) {
-        return json({
-          error: "Granite returned an empty response",
-          stage: "EMPTY_RESPONSE"
-        }, 502);
-      }
-
-
-      // =====================================
-      // استخراج الطلبات
-      // =====================================
-
-      let extractedOrders;
-
-      try {
-        extractedOrders = parseModelOrders(output);
-
-      } catch (error) {
-        return json({
-          error: "Granite response could not be parsed",
-          stage: "JSON_PARSE",
-          details: String(error.message || error),
-        }, 502);
-      }
-
-      if (extractedOrders.length === 0) {
-        return json({
-          error: "No orders found",
-          stage: "NO_ORDERS"
-        }, 502);
-      }
-
-
-      // =====================================
-      // مراجعة كل طلب بشكل مستقل
-      // =====================================
-
-      let orders;
-
-      try {
-        orders = extractedOrders.map(order =>
-          normalizeOrder(preserveDeliveryArea(order, message))
-        );
-
+          for (const order of groupOrders) {
+            const normalized = normalizeOrder(preserveDeliveryArea(order, groupMessage));
+            const allProductPricesKnown = normalized.products.length > 0 &&
+              normalized.products.every(product => product.unitPrice !== null && product.unitPrice !== undefined);
+            if (allProductPricesKnown) {
+              normalized.warnings = normalized.warnings.filter(warning =>
+                !/(?:سعر|price).*(?:غير معروف|غير محدد|غير مذكور|unknown|missing)|(?:unknown|missing).*(?:سعر|price)/i.test(warning)
+              );
+            }
+            // لا نحول النفي الصريح إلى قيمة مجهولة: "بدون خصم" و"خصم صفر" يعنيان صفرًا فقط.
+            if (normalized.discount === null &&
+                /(?:بدون\s+(?:أي\s+)?خصم|لا\s+يوجد\s+خصم|(?:الخصم|خصم)\s*(?:صفر|0(?:\.0+)?)(?!\d)|من\s+غير\s+خصم)/i.test(groupMessage)) {
+              normalized.discount = 0;
+              normalized.missingFields = normalized.missingFields.filter(field => field !== "discount");
+            }
+            if (normalized.shipping === null &&
+                /(?:بدون\s+(?:أي\s+)?(?:شحن|مصاريف\s+شحن)|(?:الشحن|التوصيل)\s*(?:مجاني|بلاش|صفر))/i.test(groupMessage)) {
+              normalized.shipping = 0;
+              normalized.missingFields = normalized.missingFields.filter(field => field !== "shipping");
+            }
+            extractedOrders.push(normalized);
+          }
+        }
       } catch (error) {
         return json({
           error: "Order validation failed",
@@ -1267,7 +1291,15 @@ export default {
         }, 502);
       }
 
+      if (extractedOrders.length === 0) {
+        return json({
+          error: "No orders found",
+          stage: "NO_ORDERS",
+          sourceMetadata
+        }, 422);
+      }
 
+      const orders = extractedOrders;
       // =====================================
       // النتيجة النهائية
       // =====================================
