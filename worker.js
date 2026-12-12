@@ -1262,6 +1262,13 @@ export default {
 
           for (const order of groupOrders) {
             const normalized = normalizeOrder(preserveDeliveryArea(order, groupMessage));
+            const allProductPricesKnown = normalized.products.length > 0 &&
+              normalized.products.every(product => product.unitPrice !== null && product.unitPrice !== undefined);
+            if (allProductPricesKnown) {
+              normalized.warnings = normalized.warnings.filter(warning =>
+                !/(?:سعر|price).*(?:غير معروف|غير محدد|غير مذكور|unknown|missing)|(?:unknown|missing).*(?:سعر|price)/i.test(warning)
+              );
+            }
             // لا نحول النفي الصريح إلى قيمة مجهولة: "بدون خصم" و"خصم صفر" يعنيان صفرًا فقط.
             if (normalized.discount === null &&
                 /(?:بدون\s+(?:أي\s+)?خصم|لا\s+يوجد\s+خصم|(?:الخصم|خصم)\s*(?:صفر|0(?:\.0+)?)(?!\d)|من\s+غير\s+خصم)/i.test(groupMessage)) {
