@@ -49,7 +49,7 @@ const EGYPT_GOVERNORATES = [
   },
   {
     name: "الدقهلية",
-    aliases: ["الدقهلية"]
+    aliases: ["الدقهلية", "الدقهليه", "دقهليه"]
   },
   {
     name: "الشرقية",
@@ -426,8 +426,8 @@ function extractStructuredOrderEvidence(message) {
     if (!line) return "";
     return line.replace(pattern, "").replace(/^[\s:：/\\-]+/, "").trim();
   };
-  const name = valueAfter(/^(?:اسم\s+العميل|الاسم)\s*[:：]?/i) ||
-    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i);
+  const name = (valueAfter(/^(?:اسم\s+العميل|الاسم)\s*[:：]?/i) ||
+    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i)).replace(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i, "").trim();
   const governorateLine = valueAfter(/^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i);
   const addressLine = valueAfter(/^(?:العنوان)\s*[:：]?/i);
   const detectedGovernorate = findGovernorate(governorateLine || source);
