@@ -426,12 +426,15 @@ function extractStructuredOrderEvidence(message) {
     if (!line) return "";
     return line.replace(pattern, "").replace(/^[\s:：/\\-]+/, "").trim();
   };
+
   const name = (valueAfter(/^(?:اسم\s+العميل|الاسم)\s*[:：]?/i) ||
-    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i)).replace(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i, "").trim();
+    valueAfter(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i))
+    .replace(/^(?:الأستاذ|الاستاذ|السيد)\s*[\/:：]?\s*/i, "").trim();
   const governorateLine = valueAfter(/^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i);
   const addressLine = valueAfter(/^(?:العنوان)\s*[:：]?/i);
   const detectedGovernorate = findGovernorate(governorateLine || source);
   let address = addressLine;
+
   if (!address && governorateLine && detectedGovernorate) {
     address = cleanLocationText(removeGovernorateFromText(governorateLine, detectedGovernorate));
   }
@@ -442,12 +445,13 @@ function extractStructuredOrderEvidence(message) {
     if (governorateIndex >= 0) {
       const locationLines = [];
       for (const line of lines.slice(governorateIndex + 1)) {
-        if (/(?:رقم\s*(?:الهاتف|تليفون)|^0?1[0125][\d\s-]{8,}$|^\+?20\s*1[0125]|^\d+\s*(?:قطعة|قطع|قطعه)|الاتفاق|الشحن|الاجمالي|الإجمالي|\d+\s*[x×*]\s*\d)/i.test(line)) break;
+        if (/(?:رقم\s*(?:الهاتف|تليفون)|^0?1[0125][\d\s-]{8,}$|^\+?20\s*1[0125]|^\d+\s*(?:قطعة|قطع|قطعه)|الاتفاق|الشحن|الاجمالي|الإجمالي|اجمالي|إجمالي|\d+\s*[x×*]\s*\d)/i.test(line)) break;
         if (/^(?:مدينة|مدينه|مركز|قرية|قريه|منطقة|ناحية|عند)(?:\s|$)/.test(line)) locationLines.push(line);
       }
       if (locationLines.length) address = cleanLocationText(locationLines.join(" "));
     }
   }
+
   const phoneCandidates = [];
   const labelledPhones = lines.filter(line => /(?:رقم\s*(?:الهاتف|تليفون)|الهاتف|موبايل)/i.test(line));
   for (const line of labelledPhones) {
@@ -460,28 +464,58 @@ function extractStructuredOrderEvidence(message) {
   }
   const phones = [...new Set(phoneCandidates.map(normalizeEgyptianPhone).filter(Boolean))];
 
+  // Use the message structure to identify a product line without requiring
+  // the item to exist in the merchant catalog or in a hard-coded product dictionary.
+  const isVariantLine = line =>
+    /(?:اكس\s*(?:لارج|سمول|ميديم|إل)|(?:^|\s)(?:XL|XXL|L|M|S)(?:$|\s)|كحلي|زيتي|أسود|اسود|أبيض|ابيض|أحمر|احمر)/i.test(line) &&
+    !/(?:لوشن|كريم|شامبو|ايفر|ايفري|دواء|سيروم)/i.test(line);
+  const productCandidates = lines.filter(line =>
+    !/^(?:صيدليه|صيدلية|محل|اسم\s+العميل|الاسم|رقم(?:\s|$)|المحافظة|محافظه|العنوان|الأستاذ|الاستاذ|السيد|مركز(?:\s|$)|قرية(?:\s|$)|قريه(?:\s|$)|مدينة(?:\s|$)|مدينه(?:\s|$)|منطقة(?:\s|$)|ناحية(?:\s|$)|عند(?:\s|$)|الاتفاق(?:\s|$)|الشحن(?:\s|$)|مصاريف\s+الشحن|التوصيل(?:\s|$)|الكمية(?:\s|$)|الكميه(?:\s|$)|الاجمالي|الإجمالي|اجمالي|إجمالي|خصم(?:\s|$)|الخصم(?:\s|$))/i.test(line) &&
+    !/^#?\d{1,8}$/.test(line) &&
+    !/^\+?20[\s-]*1|^0?1[0125][\d\s-]{8,}$/.test(line) &&
+    !/(?:\d+\s*[x×*]\s*\d+(?:\.\d+)?\s*=|\d{7,}|الإجمالي|الاجمالي|اجمالي|إجمالي)/i.test(line) &&
+    !/^\s*\d+(?:\.\d+)?\s*[+＋-]\s*\d+(?:\.\d+)?\s*(?:جنيه|ج\.م|ج)?\s*$/i.test(line) &&
+    !/(?:كرتون|كرتونه|كرتونة)/i.test(line) &&
+    !/التاريخ/i.test(line) &&
+    !isVariantLine(line)
+  );
   let product = null;
-  const quantityLine = lines.find(line => /(?:^|\s)\d+\s*(?:قطعة|قطع|قطعه|قطعات)\s+/i.test(line));
-  if (quantityLine) {
-    const match = quantityLine.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+?)(?:\s*\([^)]*\))?$/i);
-    if (match) product = { name: match[2].trim(), quantity: Number(match[1]) };
+  if (productCandidates.length === 1) {
+    const line = productCandidates[0];
+    const quantityMatch = line.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+)$/i);
+    product = {
+      name: (quantityMatch ? quantityMatch[2] : line).replace(/\s*\([^)]*\)\s*$/, "").trim(),
+      quantity: quantityMatch ? Number(quantityMatch[1]) : null
+    };
   }
-  if (!product) {
-    const candidateLines = lines.filter(line =>
-      !/^(?:صيدليه|صيدلية|محل|اسم\s+العميل|الاسم|رقم\s|رقم#|رقم الهاتف|رقم هاتف بديل|المحافظة|محافظه|العنوان|الاجمالي|الإجمالي|الاجمالي|الاستاذ|الأستاذ|السيد)\b/i.test(line) &&
-      !/^#?\d{1,8}$/.test(line) &&
-      !/(?:\d+\s*[x×*]\s*\d|\d{7,}|اجمالي|الإجمالي|الشحن|الخصم)/i.test(line)
-    );
-    const likelyProduct = candidateLines.find(line => /(?:لوشن|كريم|شامبو|قطعة|منتج|ايفر|ايفري|دواء)/i.test(line));
-    if (likelyProduct) product = { name: likelyProduct.trim(), quantity: null };
+  const equation = source.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)/i);
+  // An equation is usable as a unit price only when a product is independently identified.
+  if (product && equation) {
+    if (product.quantity === null) product.quantity = Number(equation[1]);
+    if (product.quantity === Number(equation[1])) product.unitPrice = Number(equation[2]);
   }
 
-  const equation = source.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)/i);
+  const shippingLine = lines.find(line =>
+    /^(?:مصاريف\s+)?(?:الشحن|شحن|التوصيل|التوصيل)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
+  );
+  const discountLine = lines.find(line =>
+    /^(?:قيمة\s+)?(?:الخصم|خصم)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
+  );
+  const amountFromLine = line => {
+    const match = String(line || "").match(/(\d+(?:\.\d{1,2})?)/);
+    return match ? Number(match[1]) : null;
+  };
   const explicitNoDiscount = /(?:بدون\s+خصم|لا\s+يوجد\s+خصم|خصم\s*(?:صفر|0)\b)/i.test(source);
   const explicitShippingZero = /(?:بدون\s+شحن|الشحن\s*(?:مجاني|صفر|0)\b)/i.test(source);
   const orderReference = source.match(/(?:^|\n)\s*#\s*(\d{1,8})\b|(?:رقم)\s*(\d{1,8})\b/i);
+  const variantOnlyLine = lines.find(line => isVariantLine(line) &&
+    !/^(?:اسم\s+العميل|الاسم|رقم|المحافظة|محافظه|العنوان)\s*[:：]?/i.test(line)
+  );
+  const structured = /^(?:اسم\s+العميل|الاسم|رقم\s+الهاتف|رقم\s+هاتف\s+بديل|المحافظة|محافظه|العنوان)\s*[:：]?/im.test(source) ||
+    /(?:\d+\s*[x×*]\s*\d+\s*=|\d+\s*(?:قطعة|قطع|قطعه))/i.test(source);
 
   return {
+    structured,
     customerName: name,
     phones,
     governorate: detectedGovernorate?.name || "",
@@ -489,14 +523,16 @@ function extractStructuredOrderEvidence(message) {
     products: product ? [{
       name: product.name,
       quantity: product.quantity,
-      unitPrice: equation ? Number(equation[2]) : null,
+      unitPrice: product.unitPrice ?? null,
       variant: ""
     }] : [],
-    discount: explicitNoDiscount ? 0 : null,
-    shipping: explicitShippingZero ? 0 : null,
+    variantOnly: variantOnlyLine || "",
+    discount: discountLine ? amountFromLine(discountLine) : explicitNoDiscount ? 0 : null,
+    shipping: shippingLine ? amountFromLine(shippingLine) : explicitShippingZero ? 0 : null,
     note: [
       orderReference ? "مرجع الطلب: " + (orderReference[1] || orderReference[2]) : "",
       equation ? "معادلة السعر الواردة: " + equation[0] : "",
+      variantOnlyLine ? "اختيار السلعة المذكور دون اسم منتج مؤكد: " + variantOnlyLine : "",
       /(?:الإجمالي|الاجمالي)\s*[:：]?\s*\d+(?:\.\d{1,2})?/i.test(source)
         ? "إجمالي المصدر مذكور في الرسالة؛ يلزم مطابقته مع تفاصيل المنتجات والشحن."
         : ""
@@ -507,27 +543,28 @@ function extractStructuredOrderEvidence(message) {
 function applyStructuredOrderEvidence(order, message) {
   const evidence = extractStructuredOrderEvidence(message);
   const result = { ...order };
+  if (!evidence.structured) return result;
+
   if (evidence.customerName) result.customerName = evidence.customerName;
   if (evidence.phones.length) result.phones = evidence.phones;
   if (evidence.governorate) result.governorate = evidence.governorate;
   if (evidence.address) result.address = evidence.address;
-  if (evidence.products.length) {
+
+  // In structured order templates, deterministic evidence wins over model guesses.
+  // Never turn packaging or a variant into a product, and never infer freight/discount
+  // from a difference between the source total and the merchandise equation.
+  result.products = evidence.products.map(product => {
     const existing = Array.isArray(order.products) ? order.products : [];
     const modelProduct = existing.find(item =>
-      item && normalizeArabicText(item.name) === normalizeArabicText(evidence.products[0].name)
+      item && normalizeArabicText(item.name) === normalizeArabicText(product.name)
     );
-    result.products = [{
-      ...(modelProduct || {}),
-      ...evidence.products[0],
-      unitPrice: evidence.products[0].unitPrice
-    }];
-  }
-  if (evidence.discount !== null) result.discount = 0;
-  if (evidence.shipping !== null) result.shipping = 0;
+    return { ...(modelProduct || {}), ...product };
+  });
+  result.shipping = evidence.shipping;
+  result.discount = evidence.discount;
   if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
   return result;
 }
-
 
 // =====================================
 // 7. استخراج الطلبات من رد Granite
