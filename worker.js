@@ -443,7 +443,7 @@ function extractStructuredOrderEvidence(message) {
       const locationLines = [];
       for (const line of lines.slice(governorateIndex + 1)) {
         if (/(?:رقم\s*(?:الهاتف|تليفون)|^0?1[0125][\d\s-]{8,}$|^\+?20\s*1[0125]|^\d+\s*(?:قطعة|قطع|قطعه)|الاتفاق|الشحن|الاجمالي|الإجمالي|\d+\s*[x×*]\s*\d)/i.test(line)) break;
-        if (/^(?:مدينة|مدينه|مركز|قرية|قريه|منطقة|ناحية|عند)\b/.test(line)) locationLines.push(line);
+        if (/^(?:مدينة|مدينه|مركز|قرية|قريه|منطقة|ناحية|عند)(?:\s|$)/.test(line)) locationLines.push(line);
       }
       if (locationLines.length) address = cleanLocationText(locationLines.join(" "));
     }
