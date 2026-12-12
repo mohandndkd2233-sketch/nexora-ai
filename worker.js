@@ -506,7 +506,7 @@ function applyStructuredOrderEvidence(order, message) {
     result.products = [{
       ...(modelProduct || {}),
       ...evidence.products[0],
-      unitPrice: evidence.products[0].unitPrice ?? modelProduct?.unitPrice ?? null
+      unitPrice: evidence.products[0].unitPrice
     }];
   }
   if (evidence.discount !== null) result.discount = 0;
