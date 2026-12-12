@@ -562,7 +562,7 @@
 
         const colorList = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name && /^#[0-9a-fA-F]{6}$/.test(c.hex || "")) : [];
         const sizeList = Array.isArray(product.sizes) ? product.sizes.filter(Boolean) : [];
-        let selectedColor = colorList[0]?.name || "";
+        let selectedColor = "";
         let selectedSize = "";
         if (colorList.length || sizeList.length) {
             const picker = document.createElement("div"); picker.className = "variant-picker";
@@ -571,7 +571,7 @@
                 const swatches = document.createElement("div"); swatches.className = "color-options";
                 colorList.forEach((color,index) => {
                     const b = document.createElement("button"); b.type="button"; b.className="color-option";
-                    b.style.backgroundColor=color.hex; b.title=color.name; b.setAttribute("aria-label",color.name); b.setAttribute("aria-pressed",index===0?"true":"false");
+                    b.style.backgroundColor=color.hex; b.title=color.name; b.setAttribute("aria-label",color.name); b.setAttribute("aria-pressed","false");
                     b.addEventListener("click",()=>{selectedColor=color.name;swatches.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed","true");});
                     swatches.appendChild(b);
                 }); picker.appendChild(swatches);
