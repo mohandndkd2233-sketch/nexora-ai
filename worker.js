@@ -435,6 +435,19 @@ function extractStructuredOrderEvidence(message) {
   if (!address && governorateLine && detectedGovernorate) {
     address = cleanLocationText(removeGovernorateFromText(governorateLine, detectedGovernorate));
   }
+  if (!address && detectedGovernorate) {
+    const governorateIndex = lines.findIndex(line =>
+      /^(?:المحافظة|محافظه|محافظة)\s*[:：]?/i.test(line)
+    );
+    if (governorateIndex >= 0) {
+      const locationLines = [];
+      for (const line of lines.slice(governorateIndex + 1)) {
+        if (/(?:رقم\s*(?:الهاتف|تليفون)|^0?1[0125][\d\s-]{8,}$|^\+?20\s*1[0125]|^\d+\s*(?:قطعة|قطع|قطعه)|الاتفاق|الشحن|الاجمالي|الإجمالي|\d+\s*[x×*]\s*\d)/i.test(line)) break;
+        if (/^(?:مدينة|مدينه|مركز|قرية|قريه|منطقة|ناحية|عند)\b/.test(line)) locationLines.push(line);
+      }
+      if (locationLines.length) address = cleanLocationText(locationLines.join(" "));
+    }
+  }
   const phoneCandidates = [];
   const labelledPhones = lines.filter(line => /(?:رقم\s*(?:الهاتف|تليفون)|الهاتف|موبايل)/i.test(line));
   for (const line of labelledPhones) {
@@ -482,7 +495,7 @@ function extractStructuredOrderEvidence(message) {
     discount: explicitNoDiscount ? 0 : null,
     shipping: explicitShippingZero ? 0 : null,
     note: [
-      orderReference ? "مرجع الطلب: " + orderReference[1] : "",
+      orderReference ? "مرجع الطلب: " + (orderReference[1] || orderReference[2]) : "",
       equation ? "معادلة السعر الواردة: " + equation[0] : "",
       /(?:الإجمالي|الاجمالي)\s*[:：]?\s*\d+(?:\.\d{1,2})?/i.test(source)
         ? "إجمالي المصدر مذكور في الرسالة؛ يلزم مطابقته مع تفاصيل المنتجات والشحن."
