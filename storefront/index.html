@@ -90,11 +90,14 @@
             margin-bottom: 12px;
         }
 
-        .welcome {
-            color: #c2cada;
-            line-height: 1.9;
-            font-size: 15px;
-        }
+        .welcome { color:#c2cada;line-height:1.9;font-size:15px; }
+        .store-cover{display:none;width:100%;max-height:280px;object-fit:cover;border-radius:14px;margin:20px 0 0}
+        .variant-picker{display:grid;gap:7px;margin:10px 0}
+        .variant-picker label{font-size:11px;color:var(--muted)}
+        .variant-picker select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--border);background:#0b1425;color:#fff;font:inherit;font-size:12px}
+        .color-options{display:flex;flex-wrap:wrap;gap:7px;margin:5px 0}
+        .color-option{width:23px;height:23px;border-radius:50%;border:2px solid #77839a;cursor:pointer}
+        .color-option[aria-pressed="true"]{outline:2px solid var(--gold);outline-offset:2px}
 
         .divider {
             width: 65px;
@@ -377,6 +380,7 @@
             <p class="welcome" id="welcomeMessage">
                 لحظات من فضلك...
             </p>
+            <img id="storeCover" class="store-cover" alt="غلاف المتجر">
 
             <p class="status" id="storeStatus">
                 جاري الاتصال بالمتجر
@@ -556,6 +560,32 @@
 
         info.appendChild(price);
 
+        const colorList = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name && /^#[0-9a-fA-F]{6}$/.test(c.hex || "")) : [];
+        const sizeList = Array.isArray(product.sizes) ? product.sizes.filter(Boolean) : [];
+        let selectedColor = colorList[0]?.name || "";
+        let selectedSize = "";
+        if (colorList.length || sizeList.length) {
+            const picker = document.createElement("div"); picker.className = "variant-picker";
+            if (colorList.length) {
+                const label = document.createElement("label"); label.textContent = "اللون"; picker.appendChild(label);
+                const swatches = document.createElement("div"); swatches.className = "color-options";
+                colorList.forEach((color,index) => {
+                    const b = document.createElement("button"); b.type="button"; b.className="color-option";
+                    b.style.backgroundColor=color.hex; b.title=color.name; b.setAttribute("aria-label",color.name); b.setAttribute("aria-pressed",index===0?"true":"false");
+                    b.addEventListener("click",()=>{selectedColor=color.name;swatches.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed","true");});
+                    swatches.appendChild(b);
+                }); picker.appendChild(swatches);
+            }
+            if (sizeList.length) {
+                const label=document.createElement("label");label.textContent="المقاس";
+                const select=document.createElement("select");select.innerHTML='<option value="">اختر المقاس</option>';
+                sizeList.forEach(size=>{const option=document.createElement("option");option.value=String(size);option.textContent=String(size);select.appendChild(option);});
+                select.addEventListener("change",()=>selectedSize=select.value);picker.appendChild(label);picker.appendChild(select);
+            }
+            info.appendChild(picker);
+            card._getVariants=()=>({color:selectedColor,size:selectedSize,needsColor:colorList.length>0,needsSize:sizeList.length>0});
+        }
+
         const availability = document.createElement("span");
         availability.className = "product-availability";
 
@@ -588,7 +618,10 @@
                     window.NEXORA_CART &&
                     typeof window.NEXORA_CART.add === "function"
                 ) {
-                    window.NEXORA_CART.add(product);
+                    const variants = card._getVariants ? card._getVariants() : {};
+                    if (variants.needsSize && !variants.size) { alert("من فضلك اختر المقاس أولاً."); return; }
+                    if (variants.needsColor && !variants.color) { alert("من فضلك اختر اللون أولاً."); return; }
+                    window.NEXORA_CART.add(product, variants);
                 }
 
             });
@@ -676,6 +709,10 @@
 
             storeName.textContent = name;
             welcomeMessage.textContent = welcome;
+            const cover = document.getElementById("storeCover");
+            const coverUrl = store.coverImage || store.bannerImage || "";
+            if (coverUrl && /^https:\/\//i.test(coverUrl)) { cover.src=coverUrl; cover.style.display="block"; }
+            else { cover.removeAttribute("src"); cover.style.display="none"; }
 
             storeStatus.textContent =
                 "أهلاً بيك في متجرنا";
