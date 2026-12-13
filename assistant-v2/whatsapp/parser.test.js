@@ -130,3 +130,35 @@ test("human review gate rejects missing customer, item and fee confirmations", (
   assert.ok(result.errors.includes("item_0_catalog_product_required"));
   assert.ok(result.errors.includes("shipping_fee_must_be_explicitly_confirmed"));
 });
+
+
+test("multi-sender conversation requires an explicit conversation review", () => {
+  const parsed = parseWhatsAppText(
+    "[13/12/2026, 10:00] Customer: الاسم: سارة\\n" +
+    "[13/12/2026, 10:01] Store: المنتج: قميص\\n" +
+    "[13/12/2026, 10:02] Customer: الكمية: 2"
+  );
+  const baseReview = {
+    confirmed: true,
+    reviewedBy: "owner-1",
+    customer: {
+      customerName: "سارة",
+      phone: "01012345678",
+      governorate: "القاهرة",
+      address: "عنوان مؤكد"
+    },
+    items: [{ catalogProductId: "product-1", quantity: 2, unitPrice: 150 }],
+    shippingFee: 0,
+    discount: 0
+  };
+  const blocked = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, baseReview);
+  assert.equal(blocked.valid, false);
+  assert.ok(blocked.errors.includes("multi_sender_conversation_review_required"));
+
+  const approvedForReview = validateHumanReviewedDraft(
+    { mode: "draft_only", order: parsed.orders[0] },
+    { ...baseReview, conversationReviewed: true }
+  );
+  assert.equal(approvedForReview.valid, true);
+  assert.equal(approvedForReview.persistenceAllowed, false);
+});
