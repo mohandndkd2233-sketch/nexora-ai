@@ -7,7 +7,7 @@
 The new assistant has exactly four merchant-facing modules:
 
 1. **Business Brain** — read-only explanation of merchant-scoped business data: sales, paid revenue, expenses, known costs, estimated profit, inventory and operational exceptions.
-2. **WhatsApp Intelligence** — convert pasted/exported WhatsApp conversations into structured draft orders. Separate sender/order groups; isolate export timestamps and sender metadata; never invent customer fields, catalog items, variants, quantities, prices, shipping or discounts. Unknown or ambiguous fields remain unresolved and require merchant review before any write.
+2. **WhatsApp Intelligence** — convert pasted/exported WhatsApp conversations into structured draft orders. Keep each exported conversation intact across sender changes; split only on an explicit new-order marker; isolate export timestamps and sender metadata; never invent customer fields, catalog items, variants, quantities, prices, shipping or discounts. Unknown or ambiguous fields remain unresolved and require merchant review before any write.
 3. **Smart Actions** — execute only explicitly requested, allow-listed order/invoice status transitions. Resolve targets unambiguously, enforce merchant UID scope and authorization, verify persisted results, and write an audit record. Cancellation and non-status edits remain review/confirmation gated.
 4. **Forecast & Alerts** — read-only forecasts and operational alerts with visible source data, assumptions and uncertainty. Never change inventory or orders automatically.
 
@@ -75,6 +75,12 @@ Rules:
 
 ## Current state
 
+- WhatsApp V2 deterministic parser and human-review validation gate are implemented on `feat/whatsapp-intelligence-v2-parser`.
+- Export sender changes no longer split one conversation into multiple draft orders; multi-sender conversations require an explicit additional review acknowledgment.
+- The parser does not perform catalog matching, does not guess missing values, and emits draft-only results.
+- GitHub Actions parser suite passes (13 tests) on the current parser branch revision.
+- The existing Store API contract has been inspected. Its current customer-link order endpoint is public-link scoped and does not provide an authenticated merchant assistant-draft commit route. Do not reuse it for WhatsApp assistant persistence.
+- Next required work: merchant-facing review UI, then a separately designed authenticated draft-commit endpoint with tenant isolation, product/variant validation, stock concurrency handling, and auditability. No writes are enabled yet.
 - Legacy assistant source has been retired from the main app and legacy AI repository.
 - The user confirmed the old `nexora-ai-engine` and `nexora-ai-engine-test` Workers were deleted in Cloudflare.
 - Existing storefront source and Store API are separate and must remain untouched.
