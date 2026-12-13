@@ -1,3 +1,5 @@
+import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents } from "./whatsapp-intelligence-v2.js";
+
 
 // =====================================
 // NEXORA AI ENGINE
@@ -224,14 +226,17 @@ function stripWhatsAppExportMetadata(input) {
     ? groups.map(group => ({
         groupId: group.groupId,
         senderLabel: group.senderLabel || "",
-        message: group.messages.map((item, index) => "[رسالة " + (index + 1) + "]\n" + item).join("\n\n").trim()
+        message: group.messages.map((item, index) => "[رسالة " + (index + 1) + "]\n" + item).join("\n\n").trim(),
+        messages: group.messages.map((item, index) => ({ messageIndex: index, text: item }))
       })).filter(group => group.message)
-    : [{ groupId: "message-1", message: normalizedInput.trim() }];
+    : [{ groupId: "message-1", message: normalizedInput.trim(), senderLabel: "", messages: [{ messageIndex: 0, text: normalizedInput.trim() }] }];
 
   if (preamble.length) {
     normalizedGroups.unshift({
       groupId: "message-unassigned",
-      message: preamble.join("\n").trim()
+      message: preamble.join("\n").trim(),
+      senderLabel: "",
+      messages: [{ messageIndex: 0, text: preamble.join("\n").trim() }]
     });
   }
 
@@ -1075,7 +1080,7 @@ export default {
 
       const mode = body?.mode || "orders";
 
-      if (mode !== "support" && mode !== "orders" && mode !== "business") {
+      if (mode !== "support" && mode !== "orders" && mode !== "orders_v2" && mode !== "business") {
         return json({
           error: "Unsupported AI mode",
           stage: "MODE_VALIDATION"
@@ -1093,7 +1098,7 @@ export default {
 
       let sourceMetadata = { hasWhatsAppHeaders:false, messageHeadersCount:0, uniqueSenderCount:0, senderPhoneHeadersCount:0, timestampHeadersCount:0, ignoredNonOrderMessagesCount:0, continuationMessagesCount:0 };
       let analysisGroups = [];
-      if (mode === "orders") {
+      if (mode === "orders" || mode === "orders_v2") {
         const separated = stripWhatsAppExportMetadata(message);
         message = separated.message;
         sourceMetadata = separated.metadata;
@@ -1106,6 +1111,97 @@ export default {
             sourceMetadata
           },413);
         }
+      }
+
+      // V2: contextual LLM event extraction. The legacy route remains available
+      // only for rollback while the new path is being validated.
+      if (mode === "orders_v2") {
+        const v2Orders = [];
+        const v2ReviewItems = [];
+        const v2RejectedEvents = [];
+        try {
+          for (const group of analysisGroups) {
+            const messages = Array.isArray(group.messages) && group.messages.length
+              ? group.messages
+              : [{ messageIndex: 0, text: String(group.message || "") }];
+            const thread = {
+              senderLabel: String(group.senderLabel || ""),
+              messages
+            };
+            const modelResult = await env.AI.run(
+              "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+              {
+                messages: [
+                  { role: "system", content: EVENT_EXTRACTION_PROMPT },
+                  {
+                    role: "user",
+                    content: "حلّل هذا السجل كاملًا كسياق محادثة واحد. استخدم فهم السياق والضمائر وتسلسل الرسائل لتحديد الطلبات والإضافات والتصحيحات. لا تستخرج تفكيرك الداخلي. أخرج سجل الأحداث المنظم فقط، مع اقتباس حرفي لكل قيمة. لا تستخدم اسم المرسل كاسم عميل.\n\n" + formatThreadForPrompt(thread)
+                  }
+                ],
+                temperature: 0.05,
+                max_tokens: 4000
+              }
+            );
+            const output = typeof modelResult === "string"
+              ? modelResult
+              : String(modelResult?.response ?? modelResult?.choices?.[0]?.message?.content ?? "");
+            if (!output.trim()) throw new Error("نموذج الفهم رجع استجابة فارغة للمجموعة " + group.groupId);
+            const events = parseEventResponse(output);
+            const reduced = reduceThreadEvents(events, thread);
+            v2Orders.push(...reduced.orders);
+            v2ReviewItems.push(...reduced.reviewItems.map(item => ({ ...item, groupId: group.groupId, senderLabel: group.senderLabel || "" })));
+            v2RejectedEvents.push(...reduced.rejectedEvents.map(item => ({ ...item, groupId: group.groupId })));
+          }
+        } catch (error) {
+          return json({
+            error: "تعذر تحليل المحادثة بمحرك الفهم الجديد",
+            stage: "WHATSAPP_V2_EXTRACTION",
+            details: String(error?.message || error).slice(0, 300),
+            sourceMetadata
+          }, 502);
+        }
+
+        const orders = v2Orders.map(order => {
+          const normalized = normalizeOrder({
+            ...order,
+            note: order.note || ""
+          });
+          normalized.sourceEvidence = Array.isArray(order.sourceEvidence) ? order.sourceEvidence : [];
+          normalized.products = normalized.products.map((product, index) => ({
+            ...product,
+            sourceEvidence: order.products?.[index]?.evidence || {}
+          }));
+          const validationWarnings = [];
+          if (v2ReviewItems.some(item => item.groupId && item.senderLabel === order.senderLabel)) {
+            validationWarnings.push("توجد رسالة متابعة في هذه المحادثة لم يمكن ربطها بأمان بطلب محدد.");
+          }
+          if (v2RejectedEvents.length) {
+            validationWarnings.push("تم استبعاد بعض القيم لأن دليلها لم يطابق نص الرسالة.");
+          }
+          normalized.warnings = [...new Set([...(normalized.warnings || []), ...validationWarnings])];
+          return normalized;
+        });
+
+        if (!orders.length) {
+          return json({
+            error: "لم يتم تحديد طلب مؤكد؛ توجد رسائل تحتاج مراجعة بدل إنشاء طلبات بالتخمين.",
+            stage: "WHATSAPP_V2_NO_CONFIRMED_ORDERS",
+            sourceMetadata,
+            reviewItems: v2ReviewItems,
+            rejectedEventsCount: v2RejectedEvents.length
+          }, 422);
+        }
+
+        return json({
+          success: true,
+          mode: "orders_v2",
+          engine: "contextual-event-extraction",
+          ordersCount: orders.length,
+          sourceMetadata,
+          reviewItems: v2ReviewItems,
+          rejectedEventsCount: v2RejectedEvents.length,
+          orders
+        });
       }
 
       if (mode === "business") {
