@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "feat/smart-actions-v2-contract"
+      - "feat/smart-actions-v2-authorization-audit"
     paths:
       - "assistant-v2/smart-actions/**"
       - ".github/workflows/smart-actions-v2-tests.yml"
@@ -21,4 +22,4 @@ jobs:
         with:
           node-version: 22
       - name: Run Smart Actions V2 contract tests
-        run: node --experimental-default-type=module --test assistant-v2/smart-actions/command.test.js
+        run: node --experimental-default-type=module --test assistant-v2/smart-actions/*.test.js
