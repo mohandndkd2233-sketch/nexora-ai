@@ -4,8 +4,7 @@
 const STATUS_ALIASES = {
   new: ["جديد", "جديدة", "new"],
   processing: ["قيد التجهيز", "جاري التجهيز", "تحت التجهيز", "processing"],
-  shipped: ["تم الشحن", "مشحون", "shipped"],
-  delivered: ["تم التسليم", "مُسلّم", "مستلم", "delivered"],
+  completed: ["مكتمل", "مكتملة", "تم الانتهاء", "completed"],
   paid: ["مدفوعة", "مدفوع", "تم الدفع", "paid"],
   unpaid: ["غير مدفوعة", "غير مدفوع", "لم تدفع", "unpaid"],
   pending: ["معلقة", "معلق", "قيد الانتظار", "pending"]
@@ -81,7 +80,7 @@ export function resolveSmartActionCommand(input) {
 
   const allowedStatuses = targetType === "invoice"
     ? ["paid", "unpaid", "pending"]
-    : ["new", "processing", "shipped", "delivered"];
+    : ["new", "processing", "completed"];
   if (!allowedStatuses.includes(statuses[0])) {
     return rejected("status_not_supported_for_record_type",
       targetType === "invoice" ? "حالة الفاتورة غير مدعومة." : "حالة الطلب غير مدعومة.");
