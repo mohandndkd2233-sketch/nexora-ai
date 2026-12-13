@@ -945,10 +945,64 @@ export default {
         }
       });
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: corsHeaders
+    const requestUrl = new URL(request.url);
+    const isolatedTestRequest = requestUrl.pathname === "/__test/whatsapp";
+
+    if (request.method === "GET" && isolatedTestRequest) {
+      const page = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXORA WhatsApp Test</title>
+<style>
+body{font-family:system-ui;background:#070d1b;color:#eef4ff;margin:0;padding:20px}
+main{max-width:850px;margin:auto}h2{color:#e9ae36}
+label{display:block;margin:14px 0 6px}
+input,textarea{box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #33445f;background:#101b2e;color:#fff;font:inherit}
+textarea{min-height:300px;line-height:1.7}
+button{margin-top:14px;padding:12px 20px;border:0;border-radius:9px;background:#e9ae36;color:#101522;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b2e;padding:14px;border-radius:9px}
+small{color:#9fb0c8}
+</style></head>
+<body><main>
+<h2>NEXORA — اختبار WhatsApp Intelligence</h2>
+<p>بيئة تجريبية لتحليل المحادثات فقط. لا يتم إنشاء طلبات أو تعديل بيانات المتجر.</p>
+<label for="secret">مفتاح الاختبار (NEXORA_TEST_SECRET)</label>
+<input id="secret" type="password" autocomplete="off" placeholder="أدخل المفتاح المحفوظ في Cloudflare">
+<label for="message">محادثة WhatsApp / التصدير</label>
+<textarea id="message" placeholder="الصق المحادثة هنا..."></textarea>
+<button id="run">حلّل المحادثة</button>
+<p><small>النتيجة للمراجعة فقط. لا تشارك مفتاح الاختبار مع أي شخص.</small></p>
+<pre id="result">النتيجة ستظهر هنا...</pre>
+</main>
+<script>
+const button=document.getElementById("run");
+button.addEventListener("click",async()=>{
+ const secret=document.getElementById("secret").value.trim();
+ const message=document.getElementById("message").value.trim();
+ const result=document.getElementById("result");
+ if(!secret||!message){result.textContent="أدخل مفتاح الاختبار والمحادثة أولاً.";return;}
+ button.disabled=true;button.textContent="جارٍ التحليل...";
+ result.textContent="جارٍ إرسال المحادثة للتحليل...";
+ try{
+  const response=await fetch(location.pathname,{method:"POST",headers:{"Content-Type":"application/json","X-NEXORA-Test-Secret":secret},body:JSON.stringify({mode:"orders_v2",message})});
+  const data=await response.json();result.textContent=JSON.stringify(data,null,2);
+ }catch(error){result.textContent="تعذر الاتصال: "+String(error);}
+ finally{button.disabled=false;button.textContent="حلّل المحادثة";}
+});
+</script></body></html>`;
+      return new Response(page, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        }
       });
+    }
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders });
     }
 
     if (request.method !== "POST") {
@@ -959,8 +1013,6 @@ export default {
 
     // Isolated parser test endpoint: only enabled with a dashboard-managed secret.
     // This endpoint is limited to orders_v2 extraction and never writes store data.
-    const requestUrl = new URL(request.url);
-    const isolatedTestRequest = requestUrl.pathname === "/__test/whatsapp";
     if (isolatedTestRequest) {
       const suppliedSecret = request.headers.get("X-NEXORA-Test-Secret") || "";
       if (!env.NEXORA_TEST_SECRET || suppliedSecret !== env.NEXORA_TEST_SECRET) {
