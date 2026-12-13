@@ -7,6 +7,7 @@ import { executeSmartAction } from "./executor.js";
 const proposal = {
   mode: "proposal_only",
   executionAllowed: false,
+  actorUid: "merchant-1",
   operation: "set_status",
   recordType: "invoice",
   targetStatus: "paid",
@@ -17,6 +18,7 @@ function adapters(overrides = {}) {
   return {
     verifyIdToken: async token => ({ uid: token === "valid" ? "merchant-1" : null }),
     getMerchantAccount: async uid => ({ uid, status: "active" }),
+    verifyProposalToken: async token => token === "signed" ? proposal : null,
     resolveRecordsWithinTenant: async ({ tenantUid }) => [
       { id: "invoice-1", tenantUid, status: "unpaid" }
     ],
@@ -25,6 +27,11 @@ function adapters(overrides = {}) {
     ...overrides
   };
 }
+
+const run = (overrides = {}, extra = {}) => executeSmartAction({
+  authorizationHeader: "Bearer valid", requestId: "r1", proposalToken: "signed",
+  adapters: adapters(overrides), ...extra
+});
 
 test("derives tenant UID from verified token, not request data", async () => {
   const result = await authorizeSmartActionActor({
@@ -37,11 +44,12 @@ test("derives tenant UID from verified token, not request data", async () => {
 });
 
 test("rejects missing or invalid bearer token", async () => {
-  assert.equal((await authorizeSmartActionActor({
+  const result = await authorizeSmartActionActor({
     authorizationHeader: "",
     verifyIdToken: async () => ({ uid: "x" }),
     getMerchantAccount: async () => ({ uid: "x", status: "active" })
-  })).authorized, false);
+  });
+  assert.equal(result.authorized, false);
 });
 
 test("rejects inactive merchant account", async () => {
@@ -64,48 +72,42 @@ test("audit event includes tenant, actor, before and after states", () => {
   assert.equal(event.changes[0].newStatus, "paid");
 });
 
-test("rejects client-supplied or malformed execution proposals", async () => {
+test("requires a signed proposal token", async () => {
   const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1",
-    proposal: { ...proposal, executionAllowed: true }, adapters: adapters()
+    authorizationHeader: "Bearer valid", requestId: "r1", proposalToken: "",
+    adapters: adapters()
   });
-  assert.equal(result.reason, "invalid_proposal");
+  assert.equal(result.reason, "signed_proposal_required");
+});
+
+test("rejects a proposal token bound to another actor", async () => {
+  const result = await run({ verifyProposalToken: async () => ({ ...proposal, actorUid: "another-merchant" }) });
+  assert.equal(result.reason, "invalid_or_unbound_proposal");
 });
 
 test("rejects cross-tenant records before commit", async () => {
   let committed = false;
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal,
-    adapters: adapters({
-      resolveRecordsWithinTenant: async () => [{ id: "i1", tenantUid: "other-merchant", status: "unpaid" }],
-      commitStatusChangesWithAudit: async () => { committed = true; return { committed: true, auditRecorded: true }; }
-    })
+  const result = await run({
+    resolveRecordsWithinTenant: async () => [{ id: "i1", tenantUid: "other-merchant", status: "unpaid" }],
+    commitStatusChangesWithAudit: async () => { committed = true; return { committed: true, auditRecorded: true }; }
   });
   assert.equal(result.reason, "cross_tenant_or_invalid_record");
   assert.equal(committed, false);
 });
 
 test("requires audit confirmation from atomic commit", async () => {
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal,
-    adapters: adapters({ commitStatusChangesWithAudit: async () => ({ committed: true, auditRecorded: false }) })
-  });
+  const result = await run({ commitStatusChangesWithAudit: async () => ({ committed: true, auditRecorded: false }) });
   assert.equal(result.reason, "commit_or_audit_not_confirmed");
 });
 
 test("requires persistence verification before reporting success", async () => {
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal,
-    adapters: adapters({ verifyPersistedStatuses: async () => ({ verified: false, verifiedCount: 0 }) })
-  });
+  const result = await run({ verifyPersistedStatuses: async () => ({ verified: false, verifiedCount: 0 }) });
   assert.equal(result.reason, "persistence_verification_mismatch");
   assert.equal(result.committed, true);
 });
 
 test("reports success only after verified update and audit", async () => {
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal, adapters: adapters()
-  });
+  const result = await run();
   assert.equal(result.ok, true);
   assert.equal(result.affectedCount, 1);
   assert.equal(result.verified, true);
@@ -113,23 +115,25 @@ test("reports success only after verified update and audit", async () => {
 });
 
 test("enforces a bounded batch size", async () => {
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal,
-    adapters: adapters({ resolveRecordsWithinTenant: async ({ tenantUid }) =>
+  const result = await run({
+    resolveRecordsWithinTenant: async ({ tenantUid }) =>
       Array.from({ length: 101 }, (_, i) => ({ id: String(i), tenantUid, status: "unpaid" }))
-    })
   });
   assert.equal(result.reason, "batch_limit_exceeded");
 });
 
+test("rejects illegal status transitions", async () => {
+  const result = await run({
+    resolveRecordsWithinTenant: async ({ tenantUid }) => [{ id: "i1", tenantUid, status: "void" }]
+  });
+  assert.equal(result.reason, "status_transition_not_allowed");
+});
+
 test("skips records already in requested status without writing", async () => {
   let commitCalls = 0;
-  const result = await executeSmartAction({
-    authorizationHeader: "Bearer valid", requestId: "r1", proposal,
-    adapters: adapters({
-      resolveRecordsWithinTenant: async ({ tenantUid }) => [{ id: "i1", tenantUid, status: "paid" }],
-      commitStatusChangesWithAudit: async () => { commitCalls++; return { committed: true, auditRecorded: true }; }
-    })
+  const result = await run({
+    resolveRecordsWithinTenant: async ({ tenantUid }) => [{ id: "i1", tenantUid, status: "paid" }],
+    commitStatusChangesWithAudit: async () => { commitCalls++; return { committed: true, auditRecorded: true }; }
   });
   assert.equal(result.ok, true);
   assert.equal(result.skippedCount, 1);
