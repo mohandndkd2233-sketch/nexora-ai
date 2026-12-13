@@ -121,6 +121,33 @@ export const EVENT_EXTRACTION_PROMPT = `أنت محلل محادثات طلبا�
 15) لا تدمج طلبين مستقلين حتى لو كانا من نفس المرسل.
 أعد JSON فقط بلا Markdown أو شرح.`;
 
+export function parseEventResponse(output) {
+  const cleaned = String(output || "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (_) {
+    throw new Error("تعذر قراءة سجل الأحداث بصيغة JSON سليمة");
+  }
+  const events = Array.isArray(parsed) ? parsed : parsed?.events;
+  if (!Array.isArray(events)) throw new Error("استجابة النموذج لا تحتوي على قائمة أحداث");
+  if (events.length > 200) throw new Error("عدد الأحداث المستخرج أكبر من الحد المسموح");
+  return events;
+}
+
+export function formatThreadForPrompt(thread) {
+  return JSON.stringify({
+    senderContextLabel: String(thread?.senderLabel || ""),
+    messages: (Array.isArray(thread?.messages) ? thread.messages : []).map(item => ({
+      messageIndex: Number(item.messageIndex),
+      text: String(item.text || "")
+    }))
+  }, null, 2);
+}
+
 function asNumber(value) {
   if (value === null || value === undefined || value === "") return null;
   const number = Number(normalizeDigits(value));
