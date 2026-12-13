@@ -35,4 +35,4 @@ node --experimental-default-type=module --test assistant-v2/smart-actions/comman
 ```
 
 
-Regression coverage includes overlapping Arabic status phrases, governorate names, explicit current-status filters, and proposal-only enforcement.
+Regression coverage includes overlapping Arabic status phrases, governorate names, explicit current-status filters, and proposal-only enforcement. Current-status extraction stops before the requested destination status.
