@@ -533,6 +533,9 @@ test("deterministically applies a quantity correction only when the order has on
       unitPrice:{value:80,evidence:"السعر 80"},
       variant:{value:"",evidence:""}
     }
+  }, {
+    // Simulate the model emitting a correction event without a valid target/value.
+    type:"correct_quantity", orderId:"o1", messageIndex:1, evidence:"تصحيح، أنا عايز قطعة واحدة بس مش اتنين."
   }];
   const augmented = augmentEventsWithDeterministicFollowups(events,thread,map);
   const rebound = bindEventsToConversationMap(augmented,map);
