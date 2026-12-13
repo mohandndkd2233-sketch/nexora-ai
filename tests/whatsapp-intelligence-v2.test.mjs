@@ -43,6 +43,7 @@ const sample = `[13/12/2026, 10:15] أحمد محمد:
 [13/12/2026, 10:29] محمد علي:
 معلش، واحد بس مش 2`;
 
+// Regression suite entry point.
 test("splits WhatsApp export into sender threads without losing messages", () => {
   const result = splitWhatsAppConversation(sample);
   assert.equal(result.metadata.messageHeadersCount, 7);
