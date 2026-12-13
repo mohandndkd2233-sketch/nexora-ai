@@ -288,17 +288,21 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
       }
     }
 
-    // Recover a simple added item when the message explicitly says add + quantity + product.
-    if (mapItem.intent === "add_product" && !hasEvent(index, "add_product")) {
-      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\s+كمان)?\s+(?:(?:قطعه)\s+)?(واحدة|واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\s+(.+?)(?=\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
+    // Rebuild an explicitly worded added item from source text, replacing model output
+    // for this message so malformed or guessed fields cannot suppress the grounded item.
+    if (mapItem.intent === "add_product") {
+      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\\s+كمان)?\\s+(?:(?:قطعه)\\s+)?(واحدة|واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\\s+(.+?)(?=\\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
       if (match) {
         const quantity = numericToken(match[1]);
         const name = match[2].trim();
         const variantParts = [];
-        const color = normalized.match(/(?:اللون|لون)\s+([^ ]+)/);
-        const size = normalized.match(/(?:المقاس|مقاس)\s+([^ ]+)/);
+        const color = normalized.match(/(?:اللون|لون)\\s+([^ ]+)/);
+        const size = normalized.match(/(?:المقاس|مقاس)\\s+([^ ]+)/);
         if (color) variantParts.push("لون " + color[1]);
         if (size) variantParts.push("مقاس " + size[1]);
+        for (let i = result.length - 1; i >= 0; i--) {
+          if (Number(result[i]?.messageIndex) === index && result[i]?.type === "add_product") result.splice(i, 1);
+        }
         const nameEvidence = text.includes(name) ? name : text.trim();
         result.push({
           type:"add_product", orderId:mapItem.orderId, messageIndex:index,
