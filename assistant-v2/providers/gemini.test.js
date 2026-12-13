@@ -141,3 +141,71 @@ test("surfaces provider errors without exposing request data", async () => {
     /gemini_request_failed_429/
   );
 });
+
+test("accepts Arabic-Indic numeric evidence and normalizes the quantity", async () => {
+  const input = "طلب تجريبي: ٣ قميص";
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{ productText: "قميص", quantity: 3, evidence: "٣ قميص" }],
+            unresolved: []
+          })
+        }]
+      }
+    }]
+  };
+  const result = await analyzeSyntheticWhatsAppWithGemini({
+    text: input,
+    dataClassification: "synthetic"
+  }, env, fakeFetch(payload));
+  assert.equal(result.items[0].quantity, 3);
+});
+
+test("strips identity, pricing and catalog fields even if provider adds them", async () => {
+  const input = "طلب تجريبي: 2 قميص";
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{
+              productText: "قميص",
+              quantity: 2,
+              evidence: "2 قميص",
+              customerName: "invented",
+              phone: "01000000000",
+              address: "invented",
+              price: 999,
+              catalogId: "invented"
+            }],
+            unresolved: []
+          })
+        }
+      }
+    }]
+  };
+  const result = await analyzeSyntheticWhatsAppWithGemini({
+    text: input,
+    dataClassification: "synthetic"
+  }, env, fakeFetch(payload));
+  assert.equal("customerName" in result.items[0], false);
+  assert.equal("phone" in result.items[0], false);
+  assert.equal("address" in result.items[0], false);
+  assert.equal("price" in result.items[0], false);
+  assert.equal("catalogId" in result.items[0], false);
+  assert.equal(result.persistenceAllowed, false);
+});
+
+test("rejects oversized input before network call", async () => {
+  let called = false;
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "x".repeat(12001),
+      dataClassification: "synthetic"
+    }, env, async () => { called = true; }),
+    /invalid_or_oversized_synthetic_text/
+  );
+  assert.equal(called, false);
+});
