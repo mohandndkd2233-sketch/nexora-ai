@@ -28,3 +28,9 @@ Run with Node.js 20+:
 ```sh
 node --experimental-default-type=module --test assistant-v2/whatsapp/parser.test.js
 ```
+
+## Human review gate
+
+`review.js` validates a proposed human-reviewed draft. It requires an explicit reviewer identity and confirmation, confirmed customer identity/address, a catalog product selection for every extracted item, a positive quantity, an explicit unit price, and explicit shipping/discount amounts (zero must also be supplied explicitly).
+
+The validator always returns `persistenceAllowed: false`. It does not create an order or write to Firebase. A server-side persistence adapter must be designed separately against the verified Store API contract, with tenant authorization, idempotency, and audit logging.
