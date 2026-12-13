@@ -181,6 +181,8 @@ test("keeps an added product in the same order without copying the earlier price
   assert.equal(result.orders[0].products[1].quantity, 1);
   assert.equal(result.orders[0].products[1].unitPrice, null);
   assert.equal(result.orders[0].products[1].variant, "لون أزرق مقاس XL");
+  assert.equal(result.orders[0].products[0].evidence.name.quote, "2 من اختبار");
+  assert.equal(result.orders[0].products[1].evidence.unitPrice, undefined);
   assert.equal(result.orders[0].shipping, 40);
   assert.equal(result.orders[0].discount, null);
   assert.equal(result.orders[0].sourceTotal, 340);
