@@ -50,8 +50,30 @@ async function verifyActiveMerchant(request, env) {
     if (response.status === 401 || response.status === 403) return { ok: false, status: 403, error: "active_merchant_required", diagnostic: { storeApiStatus: response.status } };
     if (!response.ok) {
       let upstreamError = null;
-      try { const failure = await response.json(); upstreamError = typeof failure.error === "string" ? failure.error.slice(0, 100) : null; } catch {}
-      return { ok: false, status: 502, error: "merchant_verification_failed", diagnostic: { storeApiStatus: response.status, upstreamError } };
+      let upstreamBodyType = "unknown";
+      let upstreamBodyPreview = "";
+      try {
+        upstreamBodyType = response.headers.get("content-type") || "unknown";
+        const rawBody = await response.clone().text();
+        try {
+          const failure = JSON.parse(rawBody);
+          upstreamError = typeof failure.error === "string" ? failure.error.slice(0, 100) : null;
+          upstreamBodyPreview = Object.keys(failure).slice(0, 8).join(",");
+        } catch {
+          upstreamBodyPreview = rawBody.replace(/\\s+/g, " ").slice(0, 140);
+        }
+      } catch {}
+      return {
+        ok: false,
+        status: 502,
+        error: "merchant_verification_failed",
+        diagnostic: {
+          storeApiStatus: response.status,
+          upstreamError,
+          upstreamBodyType,
+          upstreamBodyPreview
+        }
+      };
     }
     const account = await response.json();
     if (account.authenticated !== true || account.merchant?.uid !== identity.localId || account.merchant?.status !== "active") {
