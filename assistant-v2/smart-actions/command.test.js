@@ -99,3 +99,16 @@ test("keeps exact customer filter separate from destination status", () => {
   assert.equal(result.filters.customerNameExact, "محمد اختبار");
   assert.equal(result.targetStatus, "paid");
 });
+
+test("keeps current-status filter separate from destination status", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات من حالة جديد إلى تم الشحن");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.filters.currentStatus, "new");
+  assert.equal(result.targetStatus, "shipped");
+});
+
+test("rejects cancellation as a standalone Arabic operation", () => {
+  const result = resolveSmartActionCommand("الغِ كل الطلبات");
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "unsupported_mutation");
+});
