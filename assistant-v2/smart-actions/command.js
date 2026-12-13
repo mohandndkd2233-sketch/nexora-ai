@@ -37,7 +37,7 @@ function captureAfter(text, labels) {
   const normalized = String(text);
   for (const label of labels) {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = normalized.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+)", "i"));
+    const match = normalized.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
     if (match) return match[1].trim();
   }
   return null;
