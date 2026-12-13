@@ -43,7 +43,7 @@ test("rejects cancellation and refund operations", () => {
 
 test("supports an explicit governorate filter", () => {
   const result = resolveSmartActionCommand("حوّل كل الطلبات في محافظة القاهرة إلى تم الشحن");
-  assert.equal(result.accepted, true);
+  assert.equal(result.accepted, true, JSON.stringify(result));
   assert.equal(result.filters.governorateExact, "القاهرة");
 });
 
