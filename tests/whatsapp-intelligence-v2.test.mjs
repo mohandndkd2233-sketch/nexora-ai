@@ -367,3 +367,47 @@ test("creates the order before applying same-message fields even if model event 
   assert.equal(result.orders[0].shipping, 20);
   assert.equal(result.reviewItems.length, 0);
 });
+
+
+import {
+  analyzeConversationThread,
+  validateConversationMap
+} from "../conversation-cognitive-engine.js";
+
+test("conversation map keeps follow-ups attached to a known order and marks unknown targets ambiguous", () => {
+  const thread = { messages: [{text:"عايز طلب جديد"},{text:"زود واحد كمان"},{text:"معلش مش ده"}] };
+  const map = validateConversationMap({
+    messages: [
+      {messageIndex:0,intent:"new_order",orderId:"o1",summary:"طلب"},
+      {messageIndex:1,intent:"add_product",orderId:"o1",summary:"إضافة"},
+      {messageIndex:2,intent:"correct_quantity",orderId:"o9",summary:"تصحيح"}
+    ]
+  }, thread);
+  assert.equal(map.messages[0].orderId,"o1");
+  assert.equal(map.messages[1].intent,"add_product");
+  assert.equal(map.messages[2].intent,"ambiguous");
+  assert.equal(map.messages[2].orderId,"");
+});
+
+test("cognitive orchestrator performs context mapping before evidence extraction", async () => {
+  const thread = {senderLabel:"مرسل واتساب",messages:[{messageIndex:0,text:"عايز 2 اختبار بسعر 100"},{messageIndex:1,text:"زود واحد لنفس الطلب"}]};
+  const calls = [];
+  const outputs = [
+    JSON.stringify({messages:[
+      {messageIndex:0,intent:"new_order",orderId:"o1",summary:"بدء طلب"},
+      {messageIndex:1,intent:"add_product",orderId:"o1",summary:"إضافة لنفس الطلب"}
+    ]}),
+    JSON.stringify({events:[{type:"ignore",messageIndex:0}]})
+  ];
+  const result = await analyzeConversationThread({
+    thread,
+    extractionPrompt:"استخرج أحداثًا مع أدلة حرفية",
+    formatThread:value=>JSON.stringify(value),
+    runModel:async(messages,options)=>{calls.push({messages,options});return outputs.shift();}
+  });
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/فهم تسلسل المحادثة/);
+  assert.match(calls[1].messages[1].content,/خريطة السياق/);
+  assert.equal(result.conversationMap.messages[1].orderId,"o1");
+  assert.match(result.eventsOutput,/"events"/);
+});
