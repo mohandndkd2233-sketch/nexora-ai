@@ -957,6 +957,18 @@ export default {
       }, 405);
     }
 
+    // Isolated parser test endpoint: only enabled with a dashboard-managed secret.
+    // This endpoint is limited to orders_v2 extraction and never writes store data.
+    const requestUrl = new URL(request.url);
+    const isolatedTestRequest = requestUrl.pathname === "/__test/whatsapp";
+    if (isolatedTestRequest) {
+      const suppliedSecret = request.headers.get("X-NEXORA-Test-Secret") || "";
+      if (!env.NEXORA_TEST_SECRET || suppliedSecret !== env.NEXORA_TEST_SECRET) {
+        return json({ error: "Not found" }, 404);
+      }
+    }
+
+    if (!isolatedTestRequest) {
     // Require an authenticated, active NEXORA merchant before using paid AI resources.
     const authorization = request.headers.get("Authorization") || "";
     if (!authorization.startsWith("Bearer ")) {
@@ -1046,6 +1058,7 @@ export default {
         stage: "AI_BINDING"
       }, 503);
     }
+    }
 
     try {
 
@@ -1080,6 +1093,9 @@ export default {
       }
 
       const mode = body?.mode || "orders";
+      if (isolatedTestRequest && mode !== "orders_v2") {
+        return json({ error: "Test endpoint only supports orders_v2" }, 403);
+      }
 
       if (mode !== "support" && mode !== "orders" && mode !== "orders_v2" && mode !== "business") {
         return json({
