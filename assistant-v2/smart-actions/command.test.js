@@ -80,3 +80,22 @@ test("extracts explicit current status filter", () => {
   assert.equal(result.accepted, true, JSON.stringify(result));
   assert.equal(result.filters.currentStatus, "new");
 });
+
+test("rejects order-only statuses for invoices", () => {
+  const result = resolveSmartActionCommand("حوّل كل الفواتير إلى تم الشحن");
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "status_not_supported_for_record_type");
+});
+
+test("rejects invoice-only statuses for orders", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات إلى مدفوعة");
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "status_not_supported_for_record_type");
+});
+
+test("keeps exact customer filter separate from destination status", () => {
+  const result = resolveSmartActionCommand("حوّل حالة فاتورة العميل محمد اختبار إلى مدفوعة");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.filters.customerNameExact, "محمد اختبار");
+  assert.equal(result.targetStatus, "paid");
+});
