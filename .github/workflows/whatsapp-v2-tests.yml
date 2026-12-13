@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "whatsapp-intelligence-v2.js"
+      - "worker.js"
       - "tests/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
   pull_request:
