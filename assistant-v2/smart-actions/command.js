@@ -11,7 +11,7 @@ const STATUS_ALIASES = {
   pending: ["معلقة", "معلق", "قيد الانتظار", "pending"]
 };
 
-const FORBIDDEN_TERMS = ["الغ", "إلغاء", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
+const FORBIDDEN_TERMS = ["الغاء", "الغي", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
 
 function normalizeArabic(value = "") {
   return String(value)
