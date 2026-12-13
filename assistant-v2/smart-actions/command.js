@@ -1,0 +1,137 @@
+// Smart Actions V2 — deterministic, non-executing command resolver.
+// This module creates a reviewable execution plan only. It never reads or writes merchant data.
+
+const STATUS_ALIASES = {
+  new: ["جديد", "جديدة", "new"],
+  processing: ["قيد التجهيز", "جاري التجهيز", "تحت التجهيز", "processing"],
+  shipped: ["تم الشحن", "مشحون", "shipped"],
+  delivered: ["تم التسليم", "مُسلّم", "مستلم", "delivered"],
+  paid: ["مدفوعة", "مدفوع", "تم الدفع", "paid"],
+  unpaid: ["غير مدفوعة", "غير مدفوع", "لم تدفع", "unpaid"],
+  pending: ["معلقة", "معلق", "قيد الانتظار", "pending"]
+};
+
+const FORBIDDEN_TERMS = ["الغاء", "الغي", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
+
+function normalizeArabic(value = "") {
+  return String(value)
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function findStatus(text) {
+  const normalized = normalizeArabic(text);
+  const found = [];
+  for (const [status, aliases] of Object.entries(STATUS_ALIASES)) {
+    for (const alias of aliases) {
+      const phrase = normalizeArabic(alias);
+      if (normalized.includes(phrase)) found.push({ status, phrase });
+    }
+  }
+  // Prefer the longest matching phrase so "غير مدفوعة" is not also read as "مدفوعة".
+  return [...new Set(found
+    .filter(candidate => !found.some(other =>
+      other.phrase.length > candidate.phrase.length && other.phrase.includes(candidate.phrase)
+    ))
+    .map(item => item.status))];
+}
+
+function captureAfter(text, labels) {
+  const normalized = String(text);
+  for (const label of labels) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = normalized.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
+    if (match) return match[1].trim();
+  }
+  return null;
+}
+
+export function resolveSmartActionCommand(input) {
+  const sourceText = String(input ?? "").trim();
+  const normalized = normalizeArabic(sourceText);
+  const forbidden = FORBIDDEN_TERMS.some(term => normalized.includes(normalizeArabic(term)));
+
+  if (!sourceText) return rejected("empty_command", "اكتب الأمر أولاً.");
+  if (forbidden) return rejected("unsupported_mutation", "الإلغاء والحذف والاسترجاع والتعديلات الأخرى خارج نطاق تنفيذ تغيير الحالة.");
+
+  const targetType = /فاتور|فواتير|فاتوره|invoice/i.test(normalized) ? "invoice"
+    : /طلب|اوردر|order/i.test(normalized) ? "order" : null;
+  if (!targetType) return rejected("missing_record_type", "حدد هل تقصد طلبات أم فواتير.");
+
+  const statuses = findStatus(sourceText);
+  if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
+    statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
+
+  const allowedStatuses = targetType === "invoice"
+    ? ["paid", "unpaid", "pending"]
+    : ["new", "processing", "shipped", "delivered"];
+  if (!allowedStatuses.includes(statuses[0])) {
+    return rejected("status_not_supported_for_record_type",
+      targetType === "invoice" ? "حالة الفاتورة غير مدعومة." : "حالة الطلب غير مدعومة.");
+  }
+
+  const isAll = /(?:^|\s)كل(?:\s|$)|جميع|كافة/.test(normalized);
+  const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"]);
+  const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
+  const currentStatuses = [];
+  // Optional current-status filter is accepted only when introduced explicitly.
+  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
+  if (currentMatch) currentStatuses.push(...findStatus(currentMatch[1]));
+
+  const filters = {};
+  if (customer) filters.customerNameExact = customer;
+  if (governorate) filters.governorateExact = governorate;
+  if (currentMatch && currentStatuses.length === 1) filters.currentStatus = currentStatuses[0];
+
+  const hasSingleTarget = Boolean(customer);
+  if (!isAll && !hasSingleTarget) {
+    return rejected("ambiguous_target", "حدد عميلاً واحداً بالاسم أو استخدم نطاقاً واضحاً مثل كل الفواتير.");
+  }
+  if (currentMatch && currentStatuses.length !== 1) {
+    return rejected("ambiguous_current_status", "فلتر الحالة الحالية غير واضح؛ حدّد حالة واحدة.");
+  }
+
+  return {
+    accepted: true,
+    mode: "proposal_only",
+    operation: "set_status",
+    recordType: targetType,
+    targetStatus: statuses[0],
+    scope: isAll ? "filtered_collection" : "single_customer",
+    filters,
+    requiresAuthorization: true,
+    requiresServerResolution: true,
+    requiresPersistenceVerification: true,
+    requiresAuditLog: true,
+    executionAllowed: false,
+    reason: "proposal_not_executable",
+    summary: buildSummary(targetType, statuses[0], isAll, filters)
+  };
+}
+
+function rejected(reason, message) {
+  return {
+    accepted: false,
+    mode: "rejected",
+    executionAllowed: false,
+    reason,
+    message
+  };
+}
+
+function buildSummary(type, status, isAll, filters) {
+  const typeLabel = type === "invoice" ? "الفواتير" : "الطلبات";
+  const statusLabel = STATUS_ALIASES[status][0];
+  const scopeLabel = isAll ? "كل " + typeLabel : typeLabel + " الخاصة بالعميل المحدد";
+  const filterLabels = [];
+  if (filters.customerNameExact) filterLabels.push("العميل: " + filters.customerNameExact);
+  if (filters.governorateExact) filterLabels.push("المحافظة: " + filters.governorateExact);
+  if (filters.currentStatus) filterLabels.push("الحالة الحالية: " + filters.currentStatus);
+  return "اقتراح تغيير حالة " + scopeLabel + " إلى " + statusLabel +
+    (filterLabels.length ? " (" + filterLabels.join("، ") + ")" : "");
+}
