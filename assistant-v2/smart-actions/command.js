@@ -72,7 +72,7 @@ export function resolveSmartActionCommand(input) {
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
   // Optional current-status filter is accepted only when introduced explicitly.
-  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\\n]+)/i);
+  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
   if (currentMatch) currentStatuses.push(...findStatus(currentMatch[1]));
 
   const filters = {};
