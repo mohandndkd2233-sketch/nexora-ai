@@ -273,10 +273,16 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
     }
 
     // Recover a plain, explicitly worded quantity correction only when one target item is known.
-    if (mapItem.intent === "correct_quantity" && !hasEvent(index, "correct_quantity")) {
-      const match = normalized.match(/(?:قطعه\s*)?(واحدة|واحده|واحد|1)\s+بس\s+(?:مش|بدل)\s+(?:اتنين|اثنين|تنين|2)/);
+    if (mapItem.intent === "correct_quantity") {
+      const match = normalized.match(/(?:قطعه\\s*)?(واحدة|واحده|واحد|1)\\s+بس\\s+(?:مش|بدل)\\s+(?:اتنين|اثنين|تنين|2)/);
       const priorCount = productCounts.get(mapItem.orderId) || 0;
       if (match && priorCount === 1) {
+        // Replace malformed model output with the explicit, deterministic correction.
+        for (let i = result.length - 1; i >= 0; i--) {
+          if (Number(result[i]?.messageIndex) === index && result[i]?.type === "correct_quantity") {
+            result.splice(i, 1);
+          }
+        }
         const quantity = numericToken(match[1]);
         result.push({ type:"correct_quantity", orderId:mapItem.orderId, messageIndex:index, productIndex:0, value:quantity, evidence:text.trim() });
       }
