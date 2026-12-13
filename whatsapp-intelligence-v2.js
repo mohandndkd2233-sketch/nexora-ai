@@ -184,6 +184,7 @@ function valueSupported(value, evidence) {
   const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
   if (quantityWords[v]) return e.includes(v);
   const reverseQuantityWords = {
+    "0": ["صفر", "مجاني", "بلاش", "بدون شحن", "بدون خصم", "لا يوجد خصم", "من غير خصم", "مفيش شحن", "مفيش خصم", "free"],
     "1": ["واحد", "واحدة"],
     "2": ["اتنين", "اثنين"],
     "3": ["ثلاثة", "تلاتة"]
