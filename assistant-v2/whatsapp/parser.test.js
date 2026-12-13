@@ -63,3 +63,13 @@ test("never turns sender metadata into customer identity", () => {
   assert.equal(result.orders[0].customer.customerName, null);
   assert.equal(result.orders[0].sourceSender, "Customer One");
 });
+
+test("pairs each explicit quantity with the product immediately preceding it", () => {
+  const result = parseWhatsAppText(
+    "المنتج: قميص\\nالكمية: 2\\nالمنتج: بنطلون\\nالكمية: 1"
+  );
+  assert.deepEqual(
+    result.orders[0].items.map(item => [item.name, item.quantity]),
+    [["قميص", 2], ["بنطلون", 1]]
+  );
+});
