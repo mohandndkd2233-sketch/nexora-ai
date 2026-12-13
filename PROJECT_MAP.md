@@ -1,4 +1,6 @@
 # NEXORA AI — Complete Project Map
+
+> **Legacy assistant retirement (13 Dec 2026):** On branch `cleanup/remove-legacy-ai-engine`, the old AI Worker source, WhatsApp parser, test suite, root Wrangler config, and old assistant frontend integrations are removed. This is a clean-slate code branch, not a production deployment. The already-deployed Cloudflare Worker remains live until separately decommissioned. Storefront files are preserved.
 **Last reviewed:** 11 December 2026  
 **Canonical product decisions:** [MASTER_PLAN.md](MASTER_PLAN.md)  
 **Release checklist:** [TASKS.md](TASKS.md)  
@@ -16,12 +18,12 @@
 
 | Layer | Repository / deployment | Main responsibility |
 |---|---|---|
-| Merchant web app | mohandndkd2233-sketch/NEXORA- | Main RTL dashboard, login, orders, products, customers, invoices, finance, reports, customer links, assistant and help center |
-| AI engine + storefront | mohandndkd2233-sketch/nexora-ai | worker.js, wrangler.jsonc, public storefront source under /storefront, canonical project docs |
+| Merchant web app | mohandndkd2233-sketch/NEXORA- | Main RTL dashboard, login, orders, products, customers, invoices, finance, reports, customer links and help center |
+| AI engine + storefront | mohandndkd2233-sketch/nexora-ai | Legacy AI Worker source retired on cleanup branch; public storefront source under /storefront and canonical project docs retained |
 | Store API | mohandndkd2233-sketch/nexora-store-api | Authenticated merchant APIs, store profile, public checkout, stock transactions, owner APIs and support ticket APIs |
 | Owner dashboard | https://nexora-owner-control.pages.dev/ | Separate owner access, merchant activation/suspension and support inbox; owner UI is in the main repo under owner/index.html, owner.html, owner/app.js and owner/style.css |
 | Main Pages app | https://nexora-7pe.pages.dev/ | Merchant web app deployment |
-| AI Worker | https://nexora-ai-engine.am9227862.workers.dev/ | AI order extraction, Business Brain and support chat |
+| AI Worker | https://nexora-ai-engine.am9227862.workers.dev/ | Legacy deployment retained in Cloudflare pending explicit decommission; replacement assistant not yet deployed |
 | Store API Worker | https://nexora-store-api.am9227862.workers.dev/ | Merchant/store APIs and protected owner operations; source version 2.5.2 / NX-STORE-API-011 in GitHub, deployment not yet confirmed |
 | Storefront Worker | https://nexora-storefront.am9227862.workers.dev/ | Public customer storefront and cart |
 | Image service | https://nexora-image-service.am9227862.workers.dev/ | Permanent product image upload; current limit 8 MB. Its worker source is not present in the three reviewed repositories, so server-side authorization and deletion ownership still need a source-level review. |
@@ -50,7 +52,7 @@ flowchart TD
 ## 4. Main app loading
 - index.html is the active merchant app entry point.
 - Firebase compat SDK 10.12.2 loads before the app modules.
-- Active modules are loaded from the bottom of index.html: script.js, customers.js, auth.js, support.js, header-actions.js, invoices.js, customer-links.js, products.js, finance.js, reports.js, business-assistant.js.
+- Active modules are loaded from the bottom of index.html: script.js, customers.js, auth.js, support.js, header-actions.js, invoices.js, customer-links.js, products.js, finance.js and reports.js.
 - Stylesheets: style.css, invoices.css, customer-links.css, products.css, customers.css, ui-system.css.
 - account.html is a separate merchant store/account settings page.
 - Some modules mount their sections dynamically; a missing static section in index.html does not by itself mean a module is absent.
@@ -68,19 +70,14 @@ flowchart TD
 | Invoices | invoices.js, invoices.css | Invoice creation from orders, listing, status, print/PDF/Excel flows |
 | Finance | finance.js | Merchant-scoped expense records and financial summaries |
 | Reports | reports.js | Sales, expenses, cost and estimated-profit reporting |
-| Smart Assistant | business-assistant.js | Guardian metrics, Daily Briefing, Smart Actions preview, local Business Memory and paused Automation drafts |
-| Help & Support | support.js, support markup in index.html, support styles in style.css | Knowledge search, FAQs, AI chat, support tickets, diagnostics, updates and feedback |
+| Help & Support | support.js, support markup in index.html, support styles in style.css | Knowledge search, FAQs, support tickets, diagnostics, updates and feedback |
 | Unified UI | ui-system.css plus module styles | Shared buttons, fields, focus and responsive design |
 
 ## 6. AI Worker map
-- Entry file: nexora-ai/worker.js; Wrangler config: nexora-ai/wrangler.jsonc.
-- Cloudflare binding: Workers AI binding named AI.
-- Authenticated merchant modes include AI order parsing, read-only Business Brain and support chat.
-- Merchant modes validate Firebase bearer tokens and active merchant status through the Store API.
-- Business Brain receives a limited, normalized merchant context; it must not claim to perform writes.
-- Support mode is guidance-only; it must not alter merchant data or request secrets.
-- AI order parsing produces reviewable order drafts; merchant approval is required before saving.
-- Storefront source lives under nexora-ai/storefront/; it calls the Store API for public store data and checkout.
+- Legacy Worker source (`worker.js`), WhatsApp parser (`whatsapp-intelligence-v2.js`), test suite and root Wrangler config are retired on `cleanup/remove-legacy-ai-engine`.
+- No replacement AI Worker is currently included in this cleanup branch.
+- The existing Cloudflare Worker deployment is still live and requires a separate controlled decommission action; GitHub source deletion does not delete a deployed Worker.
+- Storefront source lives under nexora-ai/storefront/ and remains untouched; it calls the Store API for public store data and checkout.
 
 ## 7. Store API route map
 
@@ -141,12 +138,6 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 4. Merchant list endpoint filters by that UID only.
 5. Owner-only endpoints allow the authorized owner to review tickets, change status and send a reply. The owner dashboard UI is implemented in owner/index.html and owner.html and is wired through owner/app.js; live verification remains pending.
 
-### AI support chat
-1. Main app sends the merchant's Firebase ID token and support message to AI Worker.
-2. AI Worker verifies token and active merchant status via Store API.
-3. Worker sends the request to Cloudflare Workers AI using the support-only prompt.
-4. Reply returns to the support chat; the AI support mode does not write business records.
-
 ## 10. Security boundaries
 - Merchant data separation is by Firebase UID, not email or display name.
 - Public store routes expose only active store information and available product fields; they do not expose purchase costs or merchant-only records.
@@ -166,7 +157,7 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 
 ## 12. Deployment map and release gates
 - Main app: GitHub main repo → Cloudflare Pages project nexora.
-- AI engine: nexora-ai repo → Cloudflare Worker nexora-ai-engine using Wrangler.
+- Legacy AI engine: source retired on cleanup branch; Cloudflare Worker decommission remains pending.
 - Store API: nexora-store-api repo → Cloudflare Worker nexora-store-api using Wrangler.
 - Storefront: nexora-ai/storefront/ → Cloudflare Worker nexora-storefront.
 - Owner console: separate Cloudflare Pages deployment; its source files are in the main app repository at owner/index.html, owner.html, owner/app.js and owner/style.css.
@@ -175,7 +166,6 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 ### Open production checks
 1. Deploy and test the latest Help & Support UI and Store API support routes.
 2. Verify owner dashboard support ticket and feedback workflows after deployment.
-3. Test support chat authentication end-to-end from an active merchant session.
 4. Test ticket creation, merchant-only ticket listing, owner reply and status update with two separate merchants.
 5. Test Help & Support layout on phone and desktop.
 6. Visually test invoice PDF export (three equal invoices per page) and all print/export flows.
