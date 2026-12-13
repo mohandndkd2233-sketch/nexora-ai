@@ -108,7 +108,9 @@ test("unified Smart Actions path rejects inactive accounts before record resolut
       mode: "proposal_only", executionAllowed: false, actorUid: "merchant-1",
       operation: "set_status", recordType: "invoice", targetStatus: "paid", filters: {}
     }),
-    resolveRecordsWithinTenant: async () => { resolved = true; return []; }
+    resolveRecordsWithinTenant: async () => { resolved = true; return []; },
+    commitStatusChangesWithAudit: async () => ({ committed: true, auditRecorded: true }),
+    verifyPersistedStatuses: async () => ({ verified: true, verifiedCount: 0 })
   };
   const result = await runSmartActionCommand({
     commandText: "حوّل كل الفواتير إلى مدفوعة",
