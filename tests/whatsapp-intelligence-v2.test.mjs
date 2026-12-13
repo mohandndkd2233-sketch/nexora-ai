@@ -137,3 +137,51 @@ test("does not allow a later event to silently create a missing target order", (
   assert.equal(result.orders.length, 0);
   assert.equal(result.reviewItems.length, 1);
 });
+
+
+test("keeps an added product in the same order without copying the earlier price", () => {
+  const thread = {
+    messages: [
+      { text: "عايز أطلب 2 من اختبار، الواحد بـ100 جنيه، لون أسود مقاس L\nالشحن 40 جنيه" },
+      { text: "وكمان زودلي واحد اختبار لون أزرق مقاس XL بس خليه في نفس الطلب الأول" },
+      { text: "الإجمالي بتاعي 340 جنيه" }
+    ]
+  };
+  const product = (name, quantity, unitPrice, variant, nameEvidence, quantityEvidence, priceEvidence, variantEvidence) => ({
+    name: { value: name, evidence: nameEvidence },
+    quantity: { value: quantity, evidence: quantityEvidence },
+    unitPrice: { value: unitPrice, evidence: priceEvidence },
+    variant: { value: variant, evidence: variantEvidence }
+  });
+  const events = [
+    {
+      type: "start_order", orderId: "o1", messageIndex: 0,
+      customer: {},
+      product: product("اختبار", 2, 100, "لون أسود مقاس L",
+        "2 من اختبار", "2 من اختبار", "الواحد بـ100 جنيه", "لون أسود مقاس L")
+    },
+    {
+      type: "set_order_field", orderId: "o1", messageIndex: 0,
+      field: "shipping", value: 40, evidence: "الشحن 40 جنيه"
+    },
+    {
+      type: "add_product", orderId: "o1", messageIndex: 1,
+      product: product("اختبار", 1, null, "لون أزرق مقاس XL",
+        "واحد اختبار", "واحد اختبار", "", "لون أزرق مقاس XL")
+    },
+    {
+      type: "set_order_field", orderId: "o1", messageIndex: 2,
+      field: "sourceTotal", value: 340, evidence: "الإجمالي بتاعي 340 جنيه"
+    }
+  ];
+  const result = reduceThreadEvents(events, thread);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].products.length, 2);
+  assert.equal(result.orders[0].products[0].unitPrice, 100);
+  assert.equal(result.orders[0].products[1].quantity, 1);
+  assert.equal(result.orders[0].products[1].unitPrice, null);
+  assert.equal(result.orders[0].products[1].variant, "لون أزرق مقاس XL");
+  assert.equal(result.orders[0].shipping, 40);
+  assert.equal(result.orders[0].discount, null);
+  assert.equal(result.orders[0].sourceTotal, 340);
+});
