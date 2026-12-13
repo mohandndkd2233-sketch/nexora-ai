@@ -1,0 +1,314 @@
+// NEXORA WhatsApp Intelligence v2 — isolated extraction pipeline.
+// This module is intentionally not wired into the live Worker until its tests pass.
+
+const DIGITS = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
+
+export function normalizeDigits(value) {
+  return String(value ?? "").replace(/[٠-٩۰-۹]/g, digit => DIGITS[digit] || digit);
+}
+
+export function normalizeArabic(value) {
+  return normalizeDigits(String(value ?? ""))
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670ـ]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("ar");
+}
+
+const HEADER_RE = /^\s*\[?((?:(?:\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\s*,\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})|(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}\s*,?\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?))\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
+
+export function splitWhatsAppConversation(input) {
+  const text = normalizeDigits(String(input ?? ""))
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/\r\n?/g, "\n");
+  const lines = text.split("\n");
+  const bySender = new Map();
+  const senderOrder = [];
+  const preamble = [];
+  const meta = {
+    hasWhatsAppHeaders: false,
+    messageHeadersCount: 0,
+    timestampHeadersCount: 0,
+    uniqueSenderCount: 0,
+    senderPhoneHeadersCount: 0,
+    ignoredNonOrderMessagesCount: 0
+  };
+  let current = null;
+  let foundHeader = false;
+
+  for (const line of lines) {
+    const match = line.match(HEADER_RE);
+    if (match) {
+      foundHeader = true;
+      meta.messageHeadersCount++;
+      meta.timestampHeadersCount++;
+      const sender = String(match[2] || "").trim();
+      const body = String(match[3] || "").trim();
+      const key = normalizeArabic(sender);
+      if (/\d{10,}/.test(sender.replace(/\D/g, ""))) meta.senderPhoneHeadersCount++;
+      if (!bySender.has(key)) {
+        const thread = { threadId: "thread-" + (senderOrder.length + 1), senderLabel: sender, messages: [] };
+        bySender.set(key, thread);
+        senderOrder.push(thread);
+      }
+      current = bySender.get(key);
+      current.messages.push(body);
+    } else if (!foundHeader) {
+      if (line.trim()) preamble.push(line.trim());
+    } else if (current && line.trim()) {
+      current.messages[current.messages.length - 1] += "\n" + line.trim();
+    }
+  }
+
+  meta.hasWhatsAppHeaders = foundHeader;
+  meta.uniqueSenderCount = senderOrder.length;
+  const threads = foundHeader
+    ? senderOrder.map(thread => ({
+        threadId: thread.threadId,
+        senderLabel: thread.senderLabel,
+        messages: thread.messages.map((body, index) => ({ messageIndex: index, text: body }))
+      }))
+    : [{ threadId: "thread-1", senderLabel: "", messages: [{ messageIndex: 0, text: text.trim() }] }];
+
+  return { threads, metadata: meta, preamble };
+}
+
+export const EVENT_EXTRACTION_PROMPT = `أنت محلل محادثات طلبات لمتجر مصري. حلّل سجل المرسل كاملًا بالترتيب، ولا تُخرج طلبات نهائية مباشرة. أخرج سجل أحداث مرتبًا زمنيًا بصيغة JSON فقط:
+{
+  "events": [
+    {
+      "type": "start_order | add_product | update_product | correct_quantity | set_order_field | ignore | unresolved",
+      "orderId": "o1",
+      "messageIndex": 0,
+      "productIndex": 0,
+      "field": "customerName | phones | governorate | address | shipping | discount | sourceTotal",
+      "value": null,
+      "evidence": "اقتباس حرفي قصير من نص الرسالة",
+      "product": {
+        "name": {"value": null, "evidence": ""},
+        "quantity": {"value": null, "evidence": ""},
+        "unitPrice": {"value": null, "evidence": ""},
+        "variant": {"value": "", "evidence": ""}
+      },
+      "customer": {
+        "customerName": {"value": "", "evidence": ""},
+        "phone": {"value": "", "evidence": ""},
+        "governorate": {"value": "", "evidence": ""},
+        "address": {"value": "", "evidence": ""}
+      },
+      "reason": ""
+    }
+  ]
+}
+قواعد لا تقبل الاستثناء:
+1) كل رسالة داخل سجل زمني مرقّم؛ اربط كل حدث برسالة المصدر الصحيحة.
+2) ابدأ orderId جديدًا فقط عند وجود طلب شراء مستقل واضح. لا تنشئ طلبًا من تحية أو شكر أو تأكيد.
+3) "زودلي" أو "ضيف" مع إشارة واضحة لنفس الطلب = add_product على orderId السابق، لا طلب جديد.
+4) "معلش واحد بس مش 2" = correct_quantity على الصنف المقصود في الطلب السابق، ولا تنشئ طلبًا.
+5) "تمام" و"متشكر" دون تغيير بيانات = ignore.
+6) اربط الإجمالي اللاحق بالطلب السابق فقط عند وضوح المرجع، واحفظه sourceTotal؛ لا تستنتج سعرًا أو شحنًا أو خصمًا من الفرق.
+7) لا تستنتج اسم العميل من اسم مرسل واتساب. اسم المرسل مجرد معرّف سياق.
+8) لا تخترع منتجًا أو كمية أو سعرًا أو هاتفًا أو عنوانًا. المجهول null أو نص فارغ.
+9) لا تنقل سعر صنف إلى صنف آخر. كل سعر يجب أن يكون له دليل من رسالة هذا الصنف.
+10) اللون والمقاس داخل variant فقط، وليس اسم المنتج.
+11) الشحن والخصم null ما لم يذكرهما العميل صراحة. لا تعتبر عدم الذكر صفرًا.
+12) كل قيمة غير فارغة يجب أن يكون معها evidence مقتبس حرفيًا من رسالة المصدر.
+13) إذا لم تستطع تحديد الطلب المقصود لتصحيح أو إضافة، استخدم unresolved ولا تخمّن.
+14) لا تعتبر رسالة جديدة من المرسل نفسه طلبًا جديدًا تلقائيًا؛ افهم تسلسل الحوار.
+15) لا تدمج طلبين مستقلين حتى لو كانا من نفس المرسل.
+أعد JSON فقط بلا Markdown أو شرح.`;
+
+function asNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(normalizeDigits(value));
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function evidenceExists(message, evidence) {
+  return typeof evidence === "string" && evidence.trim().length > 0 &&
+    String(message || "").includes(evidence.trim());
+}
+
+function valueSupported(value, evidence) {
+  if (value === null || value === undefined || value === "") return true;
+  const v = normalizeArabic(value);
+  const e = normalizeArabic(evidence);
+  if (!v || !e) return false;
+  if (e.includes(v)) return true;
+  const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
+  return quantityWords[v] ? e.includes(v) : false;
+}
+
+function fieldValue(object, key) {
+  const item = object && object[key];
+  if (!item || typeof item !== "object") return { value: null, evidence: "" };
+  return { value: item.value ?? null, evidence: String(item.evidence || "") };
+}
+
+export function validateEvents(events, thread) {
+  const messages = thread.messages || [];
+  const valid = [];
+  const rejected = [];
+  for (const raw of Array.isArray(events) ? events : []) {
+    const event = raw && typeof raw === "object" ? raw : {};
+    const index = Number(event.messageIndex);
+    const message = Number.isInteger(index) && index >= 0 && index < messages.length
+      ? messages[index].text
+      : null;
+    if (message === null) {
+      rejected.push({ reason: "invalid_message_index", event });
+      continue;
+    }
+    if (!["start_order","add_product","update_product","correct_quantity","set_order_field","ignore","unresolved"].includes(event.type)) {
+      rejected.push({ reason: "invalid_event_type", event });
+      continue;
+    }
+    if (event.type !== "ignore" && event.type !== "unresolved" && !String(event.orderId || "").trim()) {
+      rejected.push({ reason: "missing_order_reference", event });
+      continue;
+    }
+    let ok = true;
+    if (event.type === "start_order" || event.type === "add_product" || event.type === "update_product") {
+      const p = event.product || {};
+      for (const key of ["name","quantity","unitPrice","variant"]) {
+        const field = fieldValue(p, key);
+        if (field.value !== null && field.value !== "" &&
+            (!evidenceExists(message, field.evidence) || !valueSupported(field.value, field.evidence))) ok = false;
+      }
+    }
+    if (event.type === "correct_quantity") {
+      const q = fieldValue({ quantity: event.value }, "quantity");
+      if (!evidenceExists(message, event.evidence) || !valueSupported(q.value, event.evidence)) ok = false;
+    }
+    if (event.type === "set_order_field") {
+      if (!["customerName","phones","governorate","address","shipping","discount","sourceTotal"].includes(event.field)) ok = false;
+      if (!evidenceExists(message, event.evidence) || !valueSupported(event.value, event.evidence)) ok = false;
+    }
+    if (ok) valid.push({ ...event, messageIndex: index });
+    else rejected.push({ reason: "evidence_not_grounded", event });
+  }
+  return { valid, rejected };
+}
+
+export function reduceThreadEvents(events, thread) {
+  const orders = new Map();
+  const reviewItems = [];
+  const rejected = [];
+  const validated = validateEvents(events, thread);
+  rejected.push(...validated.rejected);
+
+  for (const event of validated.valid) {
+    if (event.type === "ignore") continue;
+    if (event.type === "unresolved") {
+      reviewItems.push({ messageIndex: event.messageIndex, reason: event.reason || "تعذر ربط الرسالة بطلب محدد" });
+      continue;
+    }
+    if (event.type === "start_order") {
+      if (orders.has(event.orderId)) {
+        reviewItems.push({ messageIndex: event.messageIndex, reason: "معرّف طلب مكرر في سجل الأحداث" });
+        continue;
+      }
+      const customer = {};
+      for (const key of ["customerName","phone","governorate","address"]) {
+        const item = fieldValue(event.customer, key);
+        customer[key] = item.value ?? "";
+      }
+      const phone = String(customer.phone || "").replace(/\D/g, "");
+      orders.set(event.orderId, {
+        sourceOrderId: event.orderId,
+        customerName: customer.customerName,
+        phones: phone ? [phone] : [],
+        governorate: customer.governorate,
+        address: customer.address,
+        products: [],
+        shipping: null,
+        discount: null,
+        sourceTotal: null,
+        sourceTotalProvided: false,
+        note: "",
+        warnings: []
+      });
+      if (event.product && fieldValue(event.product,"name").value) {
+        orders.get(event.orderId).products.push(reduceProduct(event.product));
+      }
+      continue;
+    }
+    const order = orders.get(event.orderId);
+    if (!order) {
+      reviewItems.push({ messageIndex: event.messageIndex, reason: "الحدث يشير إلى طلب غير موجود: " + event.orderId });
+      continue;
+    }
+    if (event.type === "add_product" || event.type === "update_product") {
+      const product = reduceProduct(event.product || {});
+      if (!product.name) {
+        reviewItems.push({ messageIndex: event.messageIndex, reason: "إضافة صنف دون اسم مؤكد" });
+        continue;
+      }
+      if (event.type === "add_product") order.products.push(product);
+      else {
+        const idx = Number(event.productIndex);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= order.products.length) {
+          reviewItems.push({ messageIndex: event.messageIndex, reason: "تعديل صنف دون مرجع صالح" });
+        } else order.products[idx] = { ...order.products[idx], ...product };
+      }
+      continue;
+    }
+    if (event.type === "correct_quantity") {
+      const idx = Number(event.productIndex);
+      const quantity = asNumber(event.value);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= order.products.length || !Number.isInteger(quantity) || quantity < 1) {
+        reviewItems.push({ messageIndex: event.messageIndex, reason: "تصحيح كمية دون تحديد صنف وكمية صالحين" });
+      } else order.products[idx].quantity = quantity;
+      continue;
+    }
+    if (event.type === "set_order_field") {
+      const value = event.field === "shipping" || event.field === "discount" || event.field === "sourceTotal"
+        ? asNumber(event.value)
+        : event.value;
+      if (["shipping","discount","sourceTotal"].includes(event.field) && value === null) {
+        reviewItems.push({ messageIndex: event.messageIndex, reason: "قيمة مالية غير صالحة" });
+      } else {
+        order[event.field] = value;
+        if (event.field === "sourceTotal") order.sourceTotalProvided = true;
+      }
+    }
+  }
+
+  return { orders: [...orders.values()], reviewItems, rejectedEvents: rejected };
+}
+
+function reduceProduct(product) {
+  const name = fieldValue(product,"name").value;
+  const quantity = asNumber(fieldValue(product,"quantity").value);
+  const unitPrice = asNumber(fieldValue(product,"unitPrice").value);
+  const variant = fieldValue(product,"variant").value;
+  return { name: name ? String(name).trim() : "", quantity, unitPrice, variant: variant ? String(variant).trim() : "" };
+}
+
+export function validateFinalOrder(order) {
+  const missing = [];
+  if (!String(order.customerName || "").trim()) missing.push("customerName");
+  if (!Array.isArray(order.phones) || !order.phones.length) missing.push("phones");
+  if (!String(order.governorate || "").trim()) missing.push("governorate");
+  if (!String(order.address || "").trim()) missing.push("address");
+  if (!Array.isArray(order.products) || !order.products.length) missing.push("products");
+  (order.products || []).forEach((product, index) => {
+    if (!product.name) missing.push("products[" + index + "].name");
+    if (!Number.isInteger(product.quantity) || product.quantity < 1) missing.push("products[" + index + "].quantity");
+    if (product.unitPrice === null) missing.push("products[" + index + "].unitPrice");
+  });
+  if (order.shipping === null) missing.push("shipping");
+  if (order.discount === null) missing.push("discount");
+  const canCalculate = (order.products || []).length > 0 &&
+    order.products.every(p => Number.isInteger(p.quantity) && p.quantity > 0 && p.unitPrice !== null) &&
+    order.shipping !== null && order.discount !== null;
+  const calculatedTotal = canCalculate
+    ? Number((order.products.reduce((sum,p) => sum + p.quantity * p.unitPrice, 0) + order.shipping - order.discount).toFixed(2))
+    : null;
+  const totalMismatch = calculatedTotal !== null && order.sourceTotal !== null &&
+    Math.abs(calculatedTotal - order.sourceTotal) > 0.01;
+  return { missingFields: [...new Set(missing)], calculatedTotal, totalMismatch };
+}
