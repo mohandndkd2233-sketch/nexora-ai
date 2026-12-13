@@ -139,7 +139,9 @@ function valueSupported(value, evidence) {
   if (!v || !e) return false;
   if (e.includes(v)) return true;
   const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
-  return quantityWords[v] ? e.includes(v) : false;
+  if (quantityWords[v]) return e.includes(v);
+  const reverseQuantityWords = Object.fromEntries(Object.entries(quantityWords).map(([word, number]) => [number, word]));
+  return reverseQuantityWords[v] ? e.includes(reverseQuantityWords[v]) : false;
 }
 
 function fieldValue(object, key) {
@@ -171,6 +173,14 @@ export function validateEvents(events, thread) {
       continue;
     }
     let ok = true;
+    if (event.type === "start_order") {
+      const customer = event.customer || {};
+      for (const key of ["customerName","phone","governorate","address"]) {
+        const field = fieldValue(customer, key);
+        if (field.value !== null && field.value !== "" &&
+            (!evidenceExists(message, field.evidence) || !valueSupported(field.value, field.evidence))) ok = false;
+      }
+    }
     if (event.type === "start_order" || event.type === "add_product" || event.type === "update_product") {
       const p = event.product || {};
       for (const key of ["name","quantity","unitPrice","variant"]) {
@@ -200,7 +210,11 @@ export function reduceThreadEvents(events, thread) {
   const validated = validateEvents(events, thread);
   rejected.push(...validated.rejected);
 
-  for (const event of validated.valid) {
+  const orderedEvents = validated.valid
+    .map((event, index) => ({ event, index }))
+    .sort((a, b) => a.event.messageIndex - b.event.messageIndex || a.index - b.index)
+    .map(item => item.event);
+  for (const event of orderedEvents) {
     if (event.type === "ignore") continue;
     if (event.type === "unresolved") {
       reviewItems.push({ messageIndex: event.messageIndex, reason: event.reason || "تعذر ربط الرسالة بطلب محدد" });
@@ -271,7 +285,9 @@ export function reduceThreadEvents(events, thread) {
       if (["shipping","discount","sourceTotal"].includes(event.field) && value === null) {
         reviewItems.push({ messageIndex: event.messageIndex, reason: "قيمة مالية غير صالحة" });
       } else {
-        order[event.field] = value;
+        order[event.field] = event.field === "phones"
+          ? (Array.isArray(value) ? value : value ? [String(value)] : [])
+          : value;
         if (event.field === "sourceTotal") order.sourceTotalProvided = true;
       }
     }
