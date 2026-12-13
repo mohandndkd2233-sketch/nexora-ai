@@ -1,0 +1,7 @@
+name = "nexora-assistant-v2"
+main = "assistant-v2/worker.js"
+compatibility_date = "2026-12-13"
+workers_dev = true
+
+[observability]
+enabled = true
