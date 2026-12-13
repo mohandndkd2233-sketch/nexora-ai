@@ -225,9 +225,13 @@ export function reduceThreadEvents(events, thread) {
         continue;
       }
       const customer = {};
+      const sourceEvidence = [];
       for (const key of ["customerName","phone","governorate","address"]) {
         const item = fieldValue(event.customer, key);
         customer[key] = item.value ?? "";
+        if (item.value !== null && item.value !== "") {
+          sourceEvidence.push({ field: key, value: item.value, quote: item.evidence, messageIndex: event.messageIndex });
+        }
       }
       const phone = String(customer.phone || "").replace(/\D/g, "");
       orders.set(event.orderId, {
@@ -241,11 +245,12 @@ export function reduceThreadEvents(events, thread) {
         discount: null,
         sourceTotal: null,
         sourceTotalProvided: false,
+        sourceEvidence,
         note: "",
         warnings: []
       });
       if (event.product && fieldValue(event.product,"name").value) {
-        orders.get(event.orderId).products.push(reduceProduct(event.product));
+        orders.get(event.orderId).products.push(reduceProduct(event.product, event.messageIndex));
       }
       continue;
     }
@@ -255,7 +260,7 @@ export function reduceThreadEvents(events, thread) {
       continue;
     }
     if (event.type === "add_product" || event.type === "update_product") {
-      const product = reduceProduct(event.product || {});
+      const product = reduceProduct(event.product || {}, event.messageIndex);
       if (!product.name) {
         reviewItems.push({ messageIndex: event.messageIndex, reason: "إضافة صنف دون اسم مؤكد" });
         continue;
@@ -265,7 +270,7 @@ export function reduceThreadEvents(events, thread) {
         const idx = Number(event.productIndex);
         if (!Number.isInteger(idx) || idx < 0 || idx >= order.products.length) {
           reviewItems.push({ messageIndex: event.messageIndex, reason: "تعديل صنف دون مرجع صالح" });
-        } else order.products[idx] = { ...order.products[idx], ...product };
+        } else order.products[idx] = { ...order.products[idx], ...product, evidence: { ...(order.products[idx].evidence || {}), ...(product.evidence || {}) } };
       }
       continue;
     }
@@ -274,7 +279,13 @@ export function reduceThreadEvents(events, thread) {
       const quantity = asNumber(event.value);
       if (!Number.isInteger(idx) || idx < 0 || idx >= order.products.length || !Number.isInteger(quantity) || quantity < 1) {
         reviewItems.push({ messageIndex: event.messageIndex, reason: "تصحيح كمية دون تحديد صنف وكمية صالحين" });
-      } else order.products[idx].quantity = quantity;
+      } else {
+        order.products[idx].quantity = quantity;
+        order.products[idx].evidence = {
+          ...(order.products[idx].evidence || {}),
+          quantity: { value: quantity, quote: event.evidence, messageIndex: event.messageIndex }
+        };
+      }
       continue;
     }
     if (event.type === "set_order_field") {
@@ -288,6 +299,8 @@ export function reduceThreadEvents(events, thread) {
           ? (Array.isArray(value) ? value : value ? [String(value)] : [])
           : value;
         if (event.field === "sourceTotal") order.sourceTotalProvided = true;
+        order.sourceEvidence = order.sourceEvidence || [];
+        order.sourceEvidence.push({ field: event.field, value, quote: event.evidence, messageIndex: event.messageIndex });
       }
     }
   }
@@ -295,12 +308,27 @@ export function reduceThreadEvents(events, thread) {
   return { orders: [...orders.values()], reviewItems, rejectedEvents: rejected };
 }
 
-function reduceProduct(product) {
-  const name = fieldValue(product,"name").value;
-  const quantity = asNumber(fieldValue(product,"quantity").value);
-  const unitPrice = asNumber(fieldValue(product,"unitPrice").value);
-  const variant = fieldValue(product,"variant").value;
-  return { name: name ? String(name).trim() : "", quantity, unitPrice, variant: variant ? String(variant).trim() : "" };
+function reduceProduct(product, messageIndex) {
+  const evidence = {};
+  const values = {};
+  for (const key of ["name","quantity","unitPrice","variant"]) {
+    const field = fieldValue(product, key);
+    values[key] = field.value;
+    if (field.value !== null && field.value !== "") {
+      evidence[key] = { value: field.value, quote: field.evidence, messageIndex };
+    }
+  }
+  const name = values.name;
+  const quantity = asNumber(values.quantity);
+  const unitPrice = asNumber(values.unitPrice);
+  const variant = values.variant;
+  return {
+    name: name ? String(name).trim() : "",
+    quantity,
+    unitPrice,
+    variant: variant ? String(variant).trim() : "",
+    evidence
+  };
 }
 
 export function validateFinalOrder(order) {
