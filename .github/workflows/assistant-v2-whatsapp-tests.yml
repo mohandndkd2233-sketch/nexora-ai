@@ -8,6 +8,7 @@ on:
     paths:
       - "assistant-v2/whatsapp/**"
       - ".github/workflows/assistant-v2-whatsapp-tests.yml"
+      - "assistant-v2/providers/**"
 
 permissions:
   contents: read
@@ -24,3 +25,6 @@ jobs:
           node-version: 22
       - name: Run deterministic parser tests
         run: node --experimental-default-type=module --test assistant-v2/whatsapp/parser.test.js
+      - name: Run Gemini synthetic adapter tests when present
+        if: ${{ hashFiles('assistant-v2/providers/gemini.test.js') != '' }}
+        run: node --experimental-default-type=module --test assistant-v2/providers/gemini.test.js
