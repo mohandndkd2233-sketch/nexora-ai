@@ -77,7 +77,7 @@ test("pairs each explicit quantity with the product immediately preceding it", (
 import { validateHumanReviewedDraft } from "./review.js";
 
 test("human review gate blocks persistence when confirmation is absent", () => {
-  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const parsed = parseWhatsAppText("المنتج: قميص\nالكمية: 2");
   const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {});
   assert.equal(result.valid, false);
   assert.equal(result.persistenceAllowed, false);
@@ -85,7 +85,7 @@ test("human review gate blocks persistence when confirmation is absent", () => {
 });
 
 test("human review gate requires catalog choice and explicit prices and fees", () => {
-  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const parsed = parseWhatsAppText("المنتج: قميص\nالكمية: 2");
   const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {
     confirmed: true,
     reviewedBy: "owner-1",
@@ -106,7 +106,7 @@ test("human review gate requires catalog choice and explicit prices and fees", (
 });
 
 test("human review gate rejects missing customer, item and fee confirmations", () => {
-  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const parsed = parseWhatsAppText("المنتج: قميص\nالكمية: 2");
   const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {
     confirmed: true,
     reviewedBy: "owner-1",
