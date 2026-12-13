@@ -6,7 +6,7 @@ This module is a deterministic, provider-free extraction baseline. It is not con
 
 - Input is treated as untrusted text.
 - WhatsApp export timestamps and sender labels are counted as metadata and excluded from customer fields.
-- A sender change starts a separate draft group; an explicit order-start marker starts a new group.
+- A sender change does not start a new order. The exported conversation stays together until an explicit order-start marker begins a new draft group.
 - Customer identity fields are populated only from explicit labels.
 - Product lines are retained as stated. Catalog matching is deliberately not performed.
 - Missing quantities, phone, address, governorate, shipping, discount and prices remain null/unresolved.
