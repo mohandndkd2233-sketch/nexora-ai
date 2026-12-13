@@ -1,4 +1,4 @@
-import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents } from "./whatsapp-intelligence-v2.js";
+import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents, validateFinalOrder } from "./whatsapp-intelligence-v2.js";
 import { analyzeConversationThread } from "./conversation-cognitive-engine.js";
 
 
@@ -1249,7 +1249,10 @@ button.addEventListener("click",async()=>{
             note: order.note || ""
           });
           normalized.sourceSenderLabel = String(order.senderLabel || "");
+          const finalValidation = validateFinalOrder(normalized);
           normalized.requiresManualReview =
+            finalValidation.missingFields.length > 0 ||
+            finalValidation.totalMismatch === true ||
             v2ReviewItems.some(item => item.groupId === order.sourceGroupId) ||
             v2RejectedEvents.some(item => item.groupId === order.sourceGroupId);
           normalized.sourceEvidence = Array.isArray(order.sourceEvidence) ? order.sourceEvidence : [];
@@ -1263,6 +1266,12 @@ button.addEventListener("click",async()=>{
           }
           if (v2RejectedEvents.some(item => item.groupId === order.sourceGroupId)) {
             validationWarnings.push("تم استبعاد بعض القيم من هذه المحادثة لأن دليلها لم يطابق نص الرسالة.");
+          }
+          if (finalValidation.missingFields.length) {
+            validationWarnings.push("توجد حقول أساسية ناقصة وتحتاج مراجعة قبل اعتماد الطلب: " + finalValidation.missingFields.join(", "));
+          }
+          if (finalValidation.totalMismatch) {
+            validationWarnings.push("الإجمالي المذكور لا يطابق الإجمالي المحسوب؛ يلزم التحقق اليدوي.");
           }
           normalized.warnings = [...new Set([...(normalized.warnings || []), ...validationWarnings])];
           return normalized;
