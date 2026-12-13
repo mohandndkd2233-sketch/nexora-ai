@@ -94,6 +94,33 @@ export function validateConversationMap(raw, thread) {
     }
     return { ...item, orderId: "" };
   });
+  // Deterministic Arabic follow-up binding: only attach to a single, clearly preceding order.
+  for (const item of normalized) {
+    if (item.intent !== "ambiguous") continue;
+    const text = String(thread?.messages?.[item.messageIndex]?.text || "");
+    const priorOrders = normalized.filter(candidate =>
+      candidate.intent === "new_order" && candidate.messageIndex < item.messageIndex
+    );
+    const uniquePrior = [...new Map(priorOrders.map(candidate => [candidate.orderId, candidate])).values()];
+    if (uniquePrior.length !== 1) continue;
+    const target = uniquePrior[0].orderId;
+    if (/(?:ضيف|اضيف|أضيف|زود|زوّد)(?:\\s+كمان)?/.test(text) &&
+        /(?:واحد|واحدة|قطعة|\\d+).+/.test(text)) {
+      item.intent = "add_product";
+      item.orderId = target;
+      item.summary = "إضافة صنف مرتبطة بالطلب السابق الوحيد";
+    } else if (/(?:تصحيح|معلش|واحد(?:ة)?\\s+بس\\s+(?:مش|بدل)|قطعة\\s+واحد(?:ة)?\\s+بس)/.test(text)) {
+      item.intent = "correct_quantity";
+      item.orderId = target;
+      item.targetProductIndex = 0;
+      item.summary = "تصحيح كمية مرتبط بالطلب السابق الوحيد؛ الصنف الأول فقط إذا ثبت أنه الصنف الوحيد";
+    } else if (/(?:الإجمالي|المجموع|الشحن|التوصيل|الخصم)/.test(text)) {
+      item.intent = "update_order";
+      item.orderId = target;
+      item.summary = "تحديث حقل مالي مرتبط بالطلب السابق الوحيد";
+    }
+  }
+
   const orders = [...new Set(normalized.filter(item => item.intent === "new_order").map(item => item.orderId))]
     .map(orderId => ({
       orderId,
@@ -177,6 +204,100 @@ export function formatConversationMap(map) {
   return JSON.stringify(map, null, 2);
 }
 
+function normalizeFollowupText(value) {
+  return String(value || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/[،,:؛]/g, " ").replace(/\\s+/g, " ").trim();
+}
+
+function numericToken(value) {
+  const normalized = normalizeFollowupText(value);
+  const words = { "واحد":1, "واحدة":1, "واحده":1, "قطعة":1, "اتنين":2, "اثنين":2, "تنين":2, "ثلاثة":3, "تلاتة":3 };
+  if (Object.prototype.hasOwnProperty.call(words, normalized)) return words[normalized];
+  const number = Number(normalized);
+  return Number.isInteger(number) && number >= 0 ? number : null;
+}
+
+export function augmentEventsWithDeterministicFollowups(events, thread, conversationMap) {
+  const result = Array.isArray(events) ? [...events] : [];
+  const mapped = new Map((conversationMap?.messages || []).map(item => [item.messageIndex, item]));
+  const productCounts = new Map();
+  const ordered = [...result].sort((a,b) => Number(a.messageIndex)-Number(b.messageIndex));
+  for (const event of ordered) {
+    if (event.type === "start_order" && event.product?.name?.value) {
+      productCounts.set(event.orderId, (productCounts.get(event.orderId) || 0) + 1);
+    } else if (event.type === "add_product" && event.product?.name?.value) {
+      productCounts.set(event.orderId, (productCounts.get(event.orderId) || 0) + 1);
+    }
+  }
+
+  const hasEvent = (index, type, field) => result.some(event =>
+    Number(event.messageIndex) === index && event.type === type && (!field || event.field === field)
+  );
+  for (const message of thread?.messages || []) {
+    const index = Number(message.messageIndex);
+    const mapItem = mapped.get(index);
+    if (!mapItem?.orderId) continue;
+    const text = String(message.text || "");
+    const normalized = normalizeFollowupText(text);
+
+    // Recover explicit financial facts even if the model omitted their event.
+    const fields = [
+      ["shipping", /(?:الشحن|التوصيل)\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/],
+      ["discount", /(?:الخصم|خصم)\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/],
+      ["sourceTotal", /(?:الاجمالي|المجموع)\\s*(?:بتاعي|الخاص بي)?\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/]
+    ];
+    for (const [field, pattern] of fields) {
+      if (hasEvent(index, "set_order_field", field)) continue;
+      const match = normalized.match(pattern);
+      if (!match) continue;
+      const amount = Number(match[1]);
+      const quote = text.slice(Math.max(0, text.toLowerCase().indexOf(match[0].split(/\\s+/)[0])));
+      result.push({ type:"set_order_field", orderId:mapItem.orderId, messageIndex:index, field, value:amount, evidence:quote.trim() || text.trim() });
+    }
+
+    // Recover a plain, explicitly worded quantity correction only when one target item is known.
+    if (mapItem.intent === "correct_quantity" && !hasEvent(index, "correct_quantity")) {
+      const match = normalized.match(/(?:قطعه\\s*)?(واحده|واحد|1)\\s+بس\\s+(?:مش|بدل)\\s+(?:اتنين|اثنين|تنين|2)/);
+      const priorCount = productCounts.get(mapItem.orderId) || 0;
+      if (match && priorCount === 1) {
+        const quantity = numericToken(match[1]);
+        result.push({ type:"correct_quantity", orderId:mapItem.orderId, messageIndex:index, productIndex:0, value:quantity, evidence:text.trim() });
+      }
+    }
+
+    // Recover a simple added item when the message explicitly says add + quantity + product.
+    if (mapItem.intent === "add_product" && !hasEvent(index, "add_product")) {
+      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\\s+كمان)?\\s+(?:(?:قطعه)\\s+)?(واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\\s+(.+?)(?=\\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
+      if (match) {
+        const quantity = numericToken(match[1]);
+        const name = match[2].trim();
+        const variantParts = [];
+        const color = normalized.match(/(?:اللون|لون)\\s+([^ ]+)/);
+        const size = normalized.match(/(?:المقاس|مقاس)\\s+([^ ]+)/);
+        if (color) variantParts.push("لون " + color[1]);
+        if (size) variantParts.push("مقاس " + size[1]);
+        const nameEvidence = text.includes(name) ? name : text.trim();
+        result.push({
+          type:"add_product", orderId:mapItem.orderId, messageIndex:index,
+          product:{
+            name:{value:name,evidence:nameEvidence},
+            quantity:{value:quantity,evidence:text.trim()},
+            unitPrice:{value:null,evidence:""},
+            variant:{value:variantParts.join(" ") || "",evidence:variantParts.length ? text.trim() : ""}
+          }
+        });
+        productCounts.set(mapItem.orderId, (productCounts.get(mapItem.orderId) || 0) + 1);
+      }
+    }
+  }
+
+  // If deterministic recovery supplied an event for a message, discard a model "unresolved" placeholder for that same message.
+  const recoveredIndexes = new Set(result.filter(event =>
+    ["add_product","correct_quantity","set_order_field"].includes(event.type) && event._deterministic === true
+  ).map(event => Number(event.messageIndex)));
+  return result.filter(event => !(event.type === "unresolved" && recoveredIndexes.has(Number(event.messageIndex))));
+}
+
 export async function analyzeConversationThread({ runModel, thread, extractionPrompt, formatThread }) {
   if (typeof runModel !== "function") throw new Error("نموذج الذكاء غير متاح");
   const serialized = formatThread(thread);
@@ -203,6 +324,7 @@ export async function analyzeConversationThread({ runModel, thread, extractionPr
   catch (_) { throw new Error("تعذر قراءة أحداث استخراج بيانات الطلب بصيغة JSON"); }
   const events = Array.isArray(parsed) ? parsed : parsed?.events;
   if (!Array.isArray(events)) throw new Error("استجابة استخراج البيانات لا تحتوي على قائمة أحداث");
-  const rebound = bindEventsToConversationMap(events, map);
+  const augmented = augmentEventsWithDeterministicFollowups(events, thread, map);
+  const rebound = bindEventsToConversationMap(augmented, map);
   return { conversationMap: map, eventsOutput: JSON.stringify({ events: rebound }) };
 }
