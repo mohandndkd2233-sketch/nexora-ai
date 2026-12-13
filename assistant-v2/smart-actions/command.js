@@ -26,11 +26,19 @@ function normalizeArabic(value = "") {
 
 function findStatus(text) {
   const normalized = normalizeArabic(text);
-  const matches = [];
+  const found = [];
   for (const [status, aliases] of Object.entries(STATUS_ALIASES)) {
-    if (aliases.some(alias => normalized.includes(normalizeArabic(alias)))) matches.push(status);
+    for (const alias of aliases) {
+      const phrase = normalizeArabic(alias);
+      if (normalized.includes(phrase)) found.push({ status, phrase });
+    }
   }
-  return [...new Set(matches)];
+  // Prefer the longest matching phrase so "غير مدفوعة" is not also read as "مدفوعة".
+  return [...new Set(found
+    .filter(candidate => !found.some(other =>
+      other.phrase.length > candidate.phrase.length && other.phrase.includes(candidate.phrase)
+    ))
+    .map(item => item.status))];
 }
 
 function captureAfter(text, labels) {
@@ -59,7 +67,7 @@ export function resolveSmartActionCommand(input) {
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
     statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
 
-  const isAll = /(?:^|\\s)كل(?:\\s|$)|جميع|كافة/.test(normalized);
+  const isAll = /(?:^|\s)كل(?:\s|$)|جميع|كافة/.test(normalized);
   const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"]);
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
