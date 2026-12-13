@@ -7,12 +7,14 @@ const DEFAULT_STORE_API = "https://nexora-store-api.am9227862.workers.dev";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 
 function cors(request, env) {
-  const origin = request.headers.get("origin");
-  const allowed = new Set([
+  const origin = request.headers.get("origin") || "";
+  const configured = new Set([
     "https://nexora-7pe.pages.dev",
     ...(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean)
   ]);
-  return origin && allowed.has(origin)
+  // Allow only this Pages project’s HTTPS preview deployments, not arbitrary *.pages.dev origins.
+  const isNexoraPreview = /^https:\/\/[a-z0-9-]+\.nexora-7pe\.pages\.dev$/i.test(origin);
+  return origin && (configured.has(origin) || isNexoraPreview)
     ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS",
         "access-control-allow-headers": "authorization, content-type", "vary": "Origin" }
     : {};
