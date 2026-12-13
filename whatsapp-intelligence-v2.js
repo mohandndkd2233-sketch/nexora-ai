@@ -465,3 +465,44 @@ export function validateFinalOrder(order) {
     Math.abs(calculatedTotal - order.sourceTotal) > 0.01;
   return { missingFields: [...new Set(missing)], calculatedTotal, totalMismatch };
 }
+
+
+// Final safety net: collapse identical reconstructed purchases from the same
+// source group and source message, even if model events used different order IDs
+// or slightly different evidence wording.
+export function deduplicateOrdersBySource(orders) {
+  const seen = new Set();
+  const kept = [];
+  const reviewItems = [];
+  for (const order of Array.isArray(orders) ? orders : []) {
+    const productEvidence = (order.products || []).map(p => p.evidence?.name?.messageIndex);
+    const sourceIndex = order.sourceEvidence?.[0]?.messageIndex ??
+      productEvidence.find(Number.isInteger) ?? 0;
+    const norm = value => normalizeArabic(value ?? "");
+    const fingerprint = JSON.stringify({
+      group: order.sourceGroupId || "",
+      sourceIndex,
+      customerName: norm(order.customerName),
+      phones: (order.phones || []).map(norm).sort(),
+      governorate: norm(order.governorate),
+      address: norm(order.address),
+      products: (order.products || []).map(p => ({
+        name: norm(p.name), quantity: asNumber(p.quantity),
+        unitPrice: asNumber(p.unitPrice), variant: norm(p.variant)
+      })).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+      shipping: asNumber(order.shipping),
+      discount: asNumber(order.discount)
+    });
+    if (seen.has(fingerprint)) {
+      reviewItems.push({
+        groupId: order.sourceGroupId || "",
+        messageIndex: sourceIndex,
+        reason: "تم اكتشاف طلبين متطابقين في رسالة المصدر نفسها بعد إعادة بناء الطلب؛ استُبعد التكرار الآلي ويحتاج الأمر مراجعة."
+      });
+      continue;
+    }
+    seen.add(fingerprint);
+    kept.push(order);
+  }
+  return { orders: kept, reviewItems };
+}
