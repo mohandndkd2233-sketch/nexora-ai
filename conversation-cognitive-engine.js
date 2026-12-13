@@ -66,7 +66,8 @@ export function validateConversationMap(raw, thread) {
       messageIndex: index,
       intent,
       orderId: intent === "ambiguous" || intent === "unrelated" || intent === "acknowledge" ? "" : orderId,
-      targetProductIndex: Number.isInteger(Number(item?.targetProductIndex)) ? Number(item.targetProductIndex) : null,
+      targetProductIndex: item?.targetProductIndex !== null && item?.targetProductIndex !== undefined &&
+        Number.isInteger(Number(item.targetProductIndex)) ? Number(item.targetProductIndex) : null,
       summary: String(item?.summary || "").slice(0, 180)
     });
     seen.add(index);
@@ -78,20 +79,118 @@ export function validateConversationMap(raw, thread) {
     });
   }
   messages.sort((a, b) => a.messageIndex - b.messageIndex);
-  const validOrderIds = new Set(messages.filter(item => item.intent === "new_order").map(item => item.orderId).filter(Boolean));
-  const safeMessages = messages.map(item => {
-    if (["add_product", "correct_quantity", "update_order"].includes(item.intent) &&
-        item.orderId && !validOrderIds.has(item.orderId)) {
-      return { ...item, intent: "ambiguous", orderId: "", summary: "مرجع الطلب غير مؤكد" };
+  // Re-number orders locally in chronological order. The model's IDs are labels,
+  // never trusted identifiers. Follow-ups are rebound to these canonical IDs.
+  const starts = safeMessages.filter(item => item.intent === "new_order" && item.orderId);
+  const rawCounts = new Map();
+  for (const item of starts) rawCounts.set(item.orderId, (rawCounts.get(item.orderId) || 0) + 1);
+  const canonicalByRaw = new Map();
+  let nextOrder = 1;
+  for (const item of starts) {
+    if (rawCounts.get(item.orderId) !== 1) {
+      item.intent = "ambiguous";
+      item.orderId = "";
+      item.summary = "معرّف الطلب مكرر؛ تعذر تحديد بداية مستقلة";
+      continue;
     }
-    return item;
+    canonicalByRaw.set(item.orderId, "o" + nextOrder++);
+  }
+  const safeCanonicalMessages = safeMessages.map(item => {
+    if (item.intent === "new_order") {
+      const canonical = canonicalByRaw.get(item.orderId);
+      return canonical ? { ...item, orderId: canonical } : {
+        ...item, intent: "ambiguous", orderId: "", summary: "بداية الطلب بلا معرّف موثوق"
+      };
+    }
+    if (["add_product", "correct_quantity", "update_order"].includes(item.intent)) {
+      const canonical = canonicalByRaw.get(item.orderId);
+      return canonical ? { ...item, orderId: canonical } : {
+        ...item, intent: "ambiguous", orderId: "", summary: "مرجع الطلب غير مؤكد"
+      };
+    }
+    return { ...item, orderId: "" };
   });
-  const orders = [...validOrderIds].map(orderId => ({
-    orderId,
-    startMessageIndex: safeMessages.find(item => item.intent === "new_order" && item.orderId === orderId)?.messageIndex ?? -1,
-    messageIndexes: safeMessages.filter(item => item.orderId === orderId).map(item => item.messageIndex)
-  }));
-  return { messages: safeMessages, orders };
+  const orders = [...new Set(safeCanonicalMessages
+    .filter(item => item.intent === "new_order")
+    .map(item => item.orderId))].map(orderId => ({
+      orderId,
+      startMessageIndex: safeCanonicalMessages.find(item => item.intent === "new_order" && item.orderId === orderId)?.messageIndex ?? -1,
+      messageIndexes: safeCanonicalMessages.filter(item => item.orderId === orderId).map(item => item.messageIndex)
+    }));
+  return { messages: safeCanonicalMessages, orders };
+}
+
+export function bindEventsToConversationMap(events, conversationMap) {
+  const mapByIndex = new Map((conversationMap?.messages || []).map(item => [item.messageIndex, item]));
+  const source = Array.isArray(events) ? events : [];
+  const bound = [];
+  const seenActions = new Set();
+  const compatibility = {
+    new_order: new Set(["start_order", "set_order_field"]),
+    add_product: new Set(["add_product", "set_order_field"]),
+    correct_quantity: new Set(["correct_quantity", "set_order_field"]),
+    update_order: new Set(["add_product", "update_product", "correct_quantity", "set_order_field"])
+  };
+  for (const event of source) {
+    const mapped = mapByIndex.get(Number(event?.messageIndex));
+    if (!mapped) {
+      bound.push({ type: "unresolved", messageIndex: Number(event?.messageIndex), reason: "رسالة الحدث غير موجودة في خريطة السياق" });
+      continue;
+    }
+    if (event.type === "ignore" && ["acknowledge", "unrelated"].includes(mapped.intent)) {
+      bound.push({ ...event, orderId: "" });
+      continue;
+    }
+    if (event.type === "unresolved") {
+      bound.push({ ...event, orderId: "" });
+      continue;
+    }
+    if (!mapped.orderId || !compatibility[mapped.intent]?.has(event.type)) {
+      bound.push({
+        type: "unresolved",
+        messageIndex: mapped.messageIndex,
+        reason: mapped.summary || "نوع الحدث لا يطابق دور الرسالة في سياق المحادثة"
+      });
+      continue;
+    }
+    const rebound = { ...event, orderId: mapped.orderId };
+    if (mapped.targetProductIndex !== null &&
+        ["correct_quantity", "update_product"].includes(rebound.type)) {
+      rebound.productIndex = mapped.targetProductIndex;
+    }
+    bound.push(rebound);
+    if ((mapped.intent === "new_order" && event.type === "start_order") ||
+        (mapped.intent !== "new_order" && event.type !== "set_order_field")) {
+      seenActions.add(mapped.messageIndex);
+    }
+  }
+  for (const mapped of conversationMap?.messages || []) {
+    if (["new_order", "add_product", "correct_quantity", "update_order"].includes(mapped.intent) &&
+        !seenActions.has(mapped.messageIndex)) {
+      bound.push({
+        type: "unresolved",
+        messageIndex: mapped.messageIndex,
+        reason: "خريطة السياق حددت إجراءً لكن مرحلة استخراج البيانات لم تنتج حدثًا مطابقًا"
+      });
+    }
+  }
+  // If a start event is missing, do not let later events silently build a partial order.
+  const started = new Set(bound.filter(event => event.type === "start_order").map(event => event.orderId));
+  for (let i = 0; i < bound.length; i++) {
+    const event = bound[i];
+    if (event.orderId && !started.has(event.orderId) && event.type !== "start_order" &&
+        event.type !== "ignore" && event.type !== "unresolved") {
+      bound[i] = {
+        type: "unresolved",
+        messageIndex: event.messageIndex,
+        reason: "تعذر استخراج بداية الطلب؛ تم تعليق الأحداث التابعة له"
+      };
+    }
+  }
+  return bound;
+}
+
+
 }
 
 export function formatConversationMap(map) {
@@ -114,5 +213,5 @@ export async function analyzeConversationThread({ runModel, thread, extractionPr
         formatConversationMap(conversationMap) + "\n\nالمحادثة الأصلية:\n" + serializedThread
     }
   ], { temperature: 0.05, max_tokens: 4000 });
-  return { conversationMap, eventsOutput: extractionOutput };
+  const parsedEvents = parseModelObject(extractionOutput);\n  const boundEvents = bindEventsToConversationMap(parsedEvents.events, conversationMap);\n  return { conversationMap, eventsOutput: JSON.stringify({ events: boundEvents }) };
 }
