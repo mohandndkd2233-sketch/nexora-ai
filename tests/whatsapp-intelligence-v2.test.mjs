@@ -188,3 +188,136 @@ test("keeps an added product in the same order without copying the earlier price
   assert.equal(result.orders[0].discount, null);
   assert.equal(result.orders[0].sourceTotal, 340);
 });
+
+
+test("accepts zero only when the message explicitly says free or none", () => {
+  const thread = { messages: [{ text: "الشحن مجاني وبدون خصم" }] };
+  const result = validateEvents([
+    { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "shipping", value: 0, evidence: "الشحن مجاني" },
+    { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "discount", value: 0, evidence: "بدون خصم" }
+  ], thread);
+  assert.equal(result.valid.length, 2);
+  assert.equal(result.rejected.length, 0);
+});
+
+test("reconstructs the seven-message regression conversation without inventing values", () => {
+  const threads = [
+    {
+      senderLabel: "أحمد محمد",
+      messages: [
+        { messageIndex: 0, text: "عايز أطلب 2 من اختبار، الواحد بـ100 جنيه، لون أسود مقاس L. العنوان مدينة نصر شارع عباس العقاد القاهرة. موبايلي 01012345678. الشحن 40 جنيه" },
+        { messageIndex: 1, text: "وكمان زودلي واحد اختبار لون أزرق مقاس XL بس خليه في نفس الطلب الأول" },
+        { messageIndex: 2, text: "الإجمالي بتاعي 340 جنيه" }
+      ],
+      events: [
+        {
+          type: "start_order", orderId: "o1", messageIndex: 0,
+          customer: {
+            phone: { value: "01012345678", evidence: "موبايلي 01012345678" },
+            governorate: { value: "القاهرة", evidence: "مدينة نصر شارع عباس العقاد القاهرة" },
+            address: { value: "مدينة نصر شارع عباس العقاد", evidence: "العنوان مدينة نصر شارع عباس العقاد القاهرة" }
+          },
+          product: {
+            name: { value: "اختبار", evidence: "2 من اختبار" },
+            quantity: { value: 2, evidence: "2 من اختبار" },
+            unitPrice: { value: 100, evidence: "الواحد بـ100 جنيه" },
+            variant: { value: "لون أسود مقاس L", evidence: "لون أسود مقاس L" }
+          }
+        },
+        { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "shipping", value: 40, evidence: "الشحن 40 جنيه" },
+        {
+          type: "add_product", orderId: "o1", messageIndex: 1,
+          product: {
+            name: { value: "اختبار", evidence: "واحد اختبار" },
+            quantity: { value: 1, evidence: "واحد اختبار" },
+            unitPrice: { value: null, evidence: "" },
+            variant: { value: "لون أزرق مقاس XL", evidence: "لون أزرق مقاس XL" }
+          }
+        },
+        { type: "set_order_field", orderId: "o1", messageIndex: 2, field: "sourceTotal", value: 340, evidence: "الإجمالي بتاعي 340 جنيه" }
+      ]
+    },
+    {
+      senderLabel: "سارة محمود",
+      messages: [
+        { messageIndex: 0, text: "الاسم سارة محمود. تليفون 01123456789. الجيزة فيصل شارع الملكة. عايزة 3 اختبار الصورة سعر القطعة 80. المقاس M واللون أبيض. الشحن 50. الخصم 10 جنيه" },
+        { messageIndex: 1, text: "تمام خلي الطلب زي ما هو متشكرين" }
+      ],
+      events: [
+        {
+          type: "start_order", orderId: "o1", messageIndex: 0,
+          customer: {
+            customerName: { value: "سارة محمود", evidence: "الاسم سارة محمود" },
+            phone: { value: "01123456789", evidence: "تليفون 01123456789" },
+            governorate: { value: "الجيزة", evidence: "الجيزة فيصل شارع الملكة" },
+            address: { value: "فيصل شارع الملكة", evidence: "الجيزة فيصل شارع الملكة" }
+          },
+          product: {
+            name: { value: "اختبار الصورة", evidence: "3 اختبار الصورة" },
+            quantity: { value: 3, evidence: "3 اختبار الصورة" },
+            unitPrice: { value: 80, evidence: "سعر القطعة 80" },
+            variant: { value: "المقاس M واللون أبيض", evidence: "المقاس M واللون أبيض" }
+          }
+        },
+        { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "shipping", value: 50, evidence: "الشحن 50" },
+        { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "discount", value: 10, evidence: "الخصم 10 جنيه" },
+        { type: "ignore", messageIndex: 1, reason: "تأكيد وشكر دون تعديل" }
+      ]
+    },
+    {
+      senderLabel: "محمد علي",
+      messages: [
+        { messageIndex: 0, text: "أنا عايز 2 اختبار الصورة السعر 80 للواحد العنوان اسكندرية سيدي بشر رقم 01234567890 الشحن لسه هسأل عليه وأقولك" },
+        { messageIndex: 1, text: "معلش، واحد بس مش 2" }
+      ],
+      events: [
+        {
+          type: "start_order", orderId: "o1", messageIndex: 0,
+          customer: {
+            phone: { value: "01234567890", evidence: "01234567890" },
+            governorate: { value: "الإسكندرية", evidence: "اسكندرية سيدي بشر" },
+            address: { value: "سيدي بشر", evidence: "اسكندرية سيدي بشر" }
+          },
+          product: {
+            name: { value: "اختبار الصورة", evidence: "2 اختبار الصورة" },
+            quantity: { value: 2, evidence: "2 اختبار الصورة" },
+            unitPrice: { value: 80, evidence: "السعر 80" },
+            variant: { value: "", evidence: "" }
+          }
+        },
+        { type: "correct_quantity", orderId: "o1", messageIndex: 1, productIndex: 0, value: 1, evidence: "واحد بس مش 2" }
+      ]
+    }
+  ];
+  const orders = threads.flatMap(thread => {
+    const reduced = reduceThreadEvents(thread.events, thread);
+    assert.equal(reduced.orders.length, 1);
+    return reduced.orders;
+  });
+  assert.equal(orders.length, 3);
+
+  const ahmed = orders[0];
+  assert.equal(ahmed.products.length, 2);
+  assert.equal(ahmed.products[0].unitPrice, 100);
+  assert.equal(ahmed.products[1].unitPrice, null);
+  assert.equal(ahmed.products[1].variant, "لون أزرق مقاس XL");
+  assert.equal(ahmed.shipping, 40);
+  assert.equal(ahmed.sourceTotal, 340);
+  assert.equal(ahmed.customerName, "");
+
+  const sarah = orders[1];
+  assert.equal(sarah.customerName, "سارة محمود");
+  assert.equal(sarah.products[0].quantity, 3);
+  assert.equal(sarah.products[0].unitPrice, 80);
+  assert.equal(sarah.products[0].variant, "المقاس M واللون أبيض");
+  assert.equal(sarah.shipping, 50);
+  assert.equal(sarah.discount, 10);
+  assert.equal(sarah.products[0].quantity * sarah.products[0].unitPrice + sarah.shipping - sarah.discount, 280);
+
+  const mohamed = orders[2];
+  assert.equal(mohamed.customerName, "");
+  assert.equal(mohamed.products[0].quantity, 1);
+  assert.equal(mohamed.products[0].unitPrice, 80);
+  assert.equal(mohamed.shipping, null);
+  assert.equal(mohamed.discount, null);
+});
