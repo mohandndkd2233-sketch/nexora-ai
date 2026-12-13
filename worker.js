@@ -933,7 +933,7 @@ export default {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization"
+        "Content-Type, Authorization, X-NEXORA-Test-Secret"
     };
 
     const json = (data, status = 200) =>
@@ -1052,12 +1052,12 @@ export default {
       return json({ error: "Active merchant account required" }, 403);
     }
 
+    }
     if (!env.AI) {
       return json({
         error: "Workers AI binding is not configured",
         stage: "AI_BINDING"
       }, 503);
-    }
     }
 
     try {
