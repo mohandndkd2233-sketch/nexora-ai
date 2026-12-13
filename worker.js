@@ -479,28 +479,32 @@ function extractStructuredOrderEvidence(message) {
     !/التاريخ/i.test(line) &&
     !isVariantLine(line)
   );
+  const labeledNumber = line => {
+    const match = String(line || "").match(/(\d+(?:\.\d{1,2})?)/);
+    return match ? Number(match[1]) : null;
+  };
   const labeledProductLine = lines.find(line =>
-    /^(?:اسم\\s+)?المنتج\\s*[:：=]\\s*.+$/i.test(line)
+    /^(?:اسم\s+)?المنتج\s*[:：=]\s*.+$/i.test(line)
   );
   const labeledQuantityLine = lines.find(line =>
-    /^(?:الكمية|الكميه)\\s*[:：=]\\s*\\d+\\s*$/i.test(line)
+    /^(?:الكمية|الكميه)\s*[:：=]\s*\d+\s*$/i.test(line)
   );
   const labeledUnitPriceLine = lines.find(line =>
-    /^سعر\\s+(?:القطعة|القطعه|الوحدة)\\s*[:：=]\\s*\\d+(?:\\.\\d{1,2})?\\s*(?:جنيه|ج\\.م|ج)?$/i.test(line)
+    /^سعر\s+(?:القطعة|القطعه|الوحدة)\s*[:：=]\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
   );
   let product = null;
   if (labeledProductLine) {
-    const nameMatch = labeledProductLine.match(/^(?:اسم\\s+)?المنتج\\s*[:：=]\\s*(.+)$/i);
+    const nameMatch = labeledProductLine.match(/^(?:اسم\s+)?المنتج\s*[:：=]\s*(.+)$/i);
     product = {
       name: nameMatch ? nameMatch[1].trim() : "",
-      quantity: labeledQuantityLine ? amountFromLine(labeledQuantityLine) : null,
-      unitPrice: labeledUnitPriceLine ? amountFromLine(labeledUnitPriceLine) : null
+      quantity: labeledQuantityLine ? labeledNumber(labeledQuantityLine) : null,
+      unitPrice: labeledUnitPriceLine ? labeledNumber(labeledUnitPriceLine) : null
     };
   } else if (productCandidates.length === 1) {
     const line = productCandidates[0];
-    const quantityMatch = line.match(/(?:^|\\s)(\\d+)\\s*(?:قطعة|قطع|قطعه|قطعات)\\s+(.+)$/i);
+    const quantityMatch = line.match(/(?:^|\s)(\d+)\s*(?:قطعة|قطع|قطعه|قطعات)\s+(.+)$/i);
     product = {
-      name: (quantityMatch ? quantityMatch[2] : line).replace(/\\s*\\([^)]*\\)\\s*$/, "").trim(),
+      name: (quantityMatch ? quantityMatch[2] : line).replace(/\s*\([^)]*\)\s*$/, "").trim(),
       quantity: quantityMatch ? Number(quantityMatch[1]) : null
     };
   }
