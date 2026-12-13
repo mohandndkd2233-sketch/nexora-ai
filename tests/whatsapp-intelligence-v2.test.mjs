@@ -399,3 +399,25 @@ test("suppresses exact duplicate start_order events from the same source message
   assert.equal(result.reviewItems.length, 1);
   assert.match(result.reviewItems[0].reason, /مطابقة تمامًا/);
 });
+
+
+test("final safety net removes identical reconstructed orders from the same source message", async () => {
+  const { deduplicateOrdersBySource } = await import("../whatsapp-intelligence-v2.js");
+  const base = {
+    sourceGroupId: "message-1",
+    customerName: "أحمد محمود", phones: [], governorate: "الجيزة", address: "",
+    shipping: 40, discount: null,
+    sourceEvidence: [{ field: "customerName", value: "أحمد محمود", messageIndex: 0 }],
+    products: [{
+      name: "اختبار الصورة", quantity: 1, unitPrice: 80, variant: "",
+      evidence: { name: { messageIndex: 0 } }
+    }]
+  };
+  const result = deduplicateOrdersBySource([
+    { ...base, sourceOrderId: "o1" },
+    { ...base, sourceOrderId: "o2" }
+  ]);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.reviewItems.length, 1);
+  assert.equal(result.reviewItems[0].messageIndex, 0);
+});
