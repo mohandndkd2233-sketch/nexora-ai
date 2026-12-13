@@ -183,8 +183,12 @@ function valueSupported(value, evidence) {
   if (e.includes(v)) return true;
   const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
   if (quantityWords[v]) return e.includes(v);
-  const reverseQuantityWords = Object.fromEntries(Object.entries(quantityWords).map(([word, number]) => [number, word]));
-  return reverseQuantityWords[v] ? e.includes(reverseQuantityWords[v]) : false;
+  const reverseQuantityWords = {
+    "1": ["واحد", "واحدة"],
+    "2": ["اتنين", "اثنين"],
+    "3": ["ثلاثة", "تلاتة"]
+  };
+  return reverseQuantityWords[v] ? reverseQuantityWords[v].some(word => e.includes(word)) : false;
 }
 
 function fieldValue(object, key) {
