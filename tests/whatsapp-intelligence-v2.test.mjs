@@ -1,4 +1,5 @@
 import test from "node:test";
+import { stripWhatsAppExportMetadata } from "../worker.js";
 import assert from "node:assert/strict";
 import {
   splitWhatsAppConversation,
@@ -44,6 +45,25 @@ const sample = `[13/12/2026, 10:15] أحمد محمد:
 
 [13/12/2026, 10:29] محمد علي:
 معلش، واحد بس مش 2`;
+
+
+test("keeps multiline WhatsApp bodies intact and ignores punctuated acknowledgements", () => {
+  const input = `[13/12/2026, 10:00] Ahmed:
+الاسم أحمد، رقم 01012345678، القاهرة مدينة نصر عباس العقاد.
+عايز 2 من منتج اختبار، سعر القطعة 100 جنيه، والشحن 40.
+[13/12/2026, 10:02] Sarah: تمام، شكراً.
+[13/12/2026, 10:04] Ahmed: ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول.`;
+  const result = stripWhatsAppExportMetadata(input);
+  assert.equal(result.metadata.messageHeadersCount, 3);
+  assert.equal(result.metadata.uniqueSenderCount, 2);
+  assert.equal(result.metadata.ignoredNonOrderMessagesCount, 1);
+  assert.equal(result.metadata.continuationMessagesCount, 1);
+  assert.equal(result.groups.length, 1);
+  assert.equal(result.groups[0].messages.length, 2);
+  assert.match(result.groups[0].messages[0].text, /01012345678/);
+  assert.match(result.groups[0].messages[0].text, /الشحن 40/);
+  assert.match(result.groups[0].messages[1].text, /نفس طلبي الأول/);
+});
 
 // Regression suite entry point.
 test("splits WhatsApp export into sender threads without losing messages", () => {
@@ -366,4 +386,229 @@ test("creates the order before applying same-message fields even if model event 
   assert.equal(result.orders.length, 1);
   assert.equal(result.orders[0].shipping, 20);
   assert.equal(result.reviewItems.length, 0);
+});
+
+
+import {
+  analyzeConversationThread,
+  validateConversationMap,
+  bindEventsToConversationMap,
+  augmentEventsWithDeterministicFollowups
+} from "../conversation-cognitive-engine.js";
+
+test("conversation map keeps follow-ups attached to a known order and marks unknown targets ambiguous", () => {
+  const thread = { messages: [{text:"عايز طلب جديد"},{text:"زود واحد كمان"},{text:"معلش مش ده"}] };
+  const map = validateConversationMap({
+    messages: [
+      {messageIndex:0,intent:"new_order",orderId:"o1",summary:"طلب"},
+      {messageIndex:1,intent:"add_product",orderId:"o1",summary:"إضافة"},
+      {messageIndex:2,intent:"correct_quantity",orderId:"o9",summary:"تصحيح"}
+    ]
+  }, thread);
+  assert.equal(map.messages[0].orderId,"o1");
+  assert.equal(map.messages[1].intent,"add_product");
+  assert.equal(map.messages[2].intent,"ambiguous");
+  assert.equal(map.messages[2].orderId,"");
+});
+
+test("cognitive orchestrator performs context mapping before evidence extraction", async () => {
+  const thread = {senderLabel:"مرسل واتساب",messages:[{messageIndex:0,text:"عايز 2 اختبار بسعر 100"},{messageIndex:1,text:"زود واحد لنفس الطلب"}]};
+  const calls = [];
+  const outputs = [
+    JSON.stringify({messages:[
+      {messageIndex:0,intent:"new_order",orderId:"o1",summary:"بدء طلب"},
+      {messageIndex:1,intent:"add_product",orderId:"o1",summary:"إضافة لنفس الطلب"}
+    ]}),
+    JSON.stringify({events:[{type:"ignore",messageIndex:0}]})
+  ];
+  const result = await analyzeConversationThread({
+    thread,
+    extractionPrompt:"استخرج أحداثًا مع أدلة حرفية",
+    formatThread:value=>JSON.stringify(value),
+    runModel:async(messages,options)=>{calls.push({messages,options});return outputs.shift();}
+  });
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/فهم تسلسل المحادثة/);
+  assert.match(calls[1].messages[1].content,/خريطة السياق/);
+  assert.equal(result.conversationMap.messages[1].orderId,"o1");
+  assert.match(result.eventsOutput,/"events"/);
+});
+
+
+test("canonical context IDs override model event IDs and block ambiguous follow-ups", () => {
+  const thread = { messages: [{text:"طلب أول"},{text:"طلب مستقل"},{text:"زود نفس الطلب"}] };
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o8"},
+    {messageIndex:1,intent:"new_order",orderId:"o3"},
+    {messageIndex:2,intent:"add_product",orderId:"o8"}
+  ]},thread);
+  assert.deepEqual(map.orders.map(order=>order.orderId),["o1","o2"]);
+  const events = bindEventsToConversationMap([
+    {type:"start_order",orderId:"garbage",messageIndex:0,customer:{},product:null},
+    {type:"start_order",orderId:"wrong",messageIndex:1,customer:{},product:null},
+    {type:"add_product",orderId:"wrong",messageIndex:2,product:{name:{value:"اختبار",evidence:"اختبار"}}}
+  ],map);
+  assert.equal(events[0].orderId,"o1");
+  assert.equal(events[1].orderId,"o2");
+  assert.equal(events[2].orderId,"o1");
+});
+
+test("ambiguous map messages cannot be turned into orders by the extraction model", () => {
+  const map = {messages:[
+    {messageIndex:0,intent:"ambiguous",orderId:"",targetProductIndex:null,summary:"مرجع غير واضح"}
+  ],orders:[]};
+  const events = bindEventsToConversationMap([
+    {type:"start_order",orderId:"o1",messageIndex:0,customer:{},product:null}
+  ],map);
+  assert.equal(events[0].type,"unresolved");
+  assert.equal(events[0].orderId,undefined);
+});
+
+test("missing start event suspends all dependent events", () => {
+  const map = {messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1",targetProductIndex:null,summary:"بداية"},
+    {messageIndex:1,intent:"add_product",orderId:"o1",targetProductIndex:null,summary:"إضافة"}
+  ],orders:[{orderId:"o1",startMessageIndex:0,messageIndexes:[0,1]}]};
+  const events = bindEventsToConversationMap([
+    {type:"add_product",orderId:"o77",messageIndex:1,product:{name:{value:"اختبار",evidence:"اختبار"}}}
+  ],map);
+  assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===0));
+  assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===1));
+  assert.ok(!events.some(event=>event.type==="add_product"));
+});
+
+
+test("deterministically recovers explicit shipping, add-product, and total follow-ups", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"عايز 2 من اختبار سعر القطعة 100 جنيه والشحن 40" },
+    { messageIndex:1, text:"ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول، السعر لسه هحدده" },
+    { messageIndex:2, text:"الإجمالي بتاعي 340 جنيه" }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"},
+    {messageIndex:2,intent:"ambiguous"}
+  ]}, thread);
+  assert.equal(map.messages[1].intent,"add_product");
+  assert.equal(map.messages[1].orderId,"o1");
+  assert.equal(map.messages[2].intent,"update_order");
+  const initialEvents = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار",evidence:"2 من اختبار"},
+      quantity:{value:2,evidence:"2 من اختبار"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"",evidence:""}
+    }
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(initialEvents,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders.length,1);
+  assert.equal(reduced.orders[0].products.length,2);
+  assert.equal(reduced.orders[0].products[1].name,"اختبار");
+  assert.equal(reduced.orders[0].products[1].quantity,1);
+  assert.equal(reduced.orders[0].products[1].unitPrice,null);
+  assert.match(reduced.orders[0].products[1].variant,/ازرق/);
+  assert.equal(reduced.orders[0].shipping,40);
+  assert.equal(reduced.orders[0].sourceTotal,340);
+  assert.equal(reduced.reviewItems.length,0);
+});
+
+test("deterministically applies a quantity correction only when the order has one known product", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"أنا عايز 2 اختبار الصورة السعر 80 للواحد" },
+    { messageIndex:1, text:"تصحيح، أنا عايز قطعة واحدة بس مش اتنين." }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"}
+  ]},thread);
+  assert.equal(map.messages[1].intent,"correct_quantity");
+  const events = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار الصورة",evidence:"2 اختبار الصورة"},
+      quantity:{value:2,evidence:"2 اختبار الصورة"},
+      unitPrice:{value:80,evidence:"السعر 80"},
+      variant:{value:"",evidence:""}
+    }
+  }, {
+    // Simulate the model emitting a correction event without a valid target/value.
+    type:"correct_quantity", orderId:"o1", messageIndex:1, evidence:"تصحيح، أنا عايز قطعة واحدة بس مش اتنين."
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(events,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders[0].products[0].quantity,1);
+  assert.equal(reduced.reviewItems.length,0);
+});
+
+
+test("replaces malformed model add-product events with grounded source extraction", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"عايز 2 من اختبار سعر القطعة 100 جنيه والشحن 40" },
+    { messageIndex:1, text:"ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول، السعر لسه هحدده" }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"}
+  ]},thread);
+  const events = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار",evidence:"2 من اختبار"},
+      quantity:{value:2,evidence:"2 من اختبار"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"",evidence:""}
+    }
+  }, {
+    type:"add_product",orderId:"o1",messageIndex:1,
+    product:{
+      name:{value:"اختبار",evidence:"اختبار"},
+      quantity:{value:1,evidence:"واحدة"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"أزرق XL",evidence:"أزرق XL"}
+    }
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(events,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders[0].products.length,2);
+  assert.equal(reduced.orders[0].products[1].quantity,1);
+  assert.equal(reduced.orders[0].products[1].unitPrice,null);
+  assert.match(reduced.orders[0].products[1].variant,/ازرق/);
+  assert.equal(reduced.rejectedEvents.length,0);
+});
+
+test("final validation treats an unmentioned discount as optional but keeps unknown shipping and price in review", () => {
+  const result = validateFinalOrder({
+    customerName:"محمد",
+    phones:["01234567890"],
+    governorate:"الإسكندرية",
+    address:"سيدي بشر",
+    products:[{name:"اختبار الصورة",quantity:1,unitPrice:80},{name:"اختبار",quantity:1,unitPrice:null}],
+    shipping:null,
+    discount:null,
+    sourceTotal:null
+  });
+  assert.ok(result.missingFields.includes("shipping"));
+  assert.ok(!result.missingFields.includes("discount"));
+  assert.ok(result.missingFields.includes("products[1].unitPrice"));
+});
+
+test("calculates totals with no stated discount without inventing a stored discount", () => {
+  const result = validateFinalOrder({
+    customerName:"سارة",
+    phones:["01112345678"],
+    governorate:"الجيزة",
+    address:"فيصل",
+    products:[{name:"اختبار الصورة",quantity:3,unitPrice:80}],
+    shipping:50,
+    discount:null,
+    sourceTotal:290
+  });
+  assert.deepEqual(result.missingFields, []);
+  assert.equal(result.calculatedTotal, 290);
+  assert.equal(result.totalMismatch, false);
 });

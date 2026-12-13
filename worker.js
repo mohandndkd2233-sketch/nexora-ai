@@ -1,4 +1,5 @@
-import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents } from "./whatsapp-intelligence-v2.js";
+import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents, validateFinalOrder } from "./whatsapp-intelligence-v2.js";
+import { analyzeConversationThread } from "./conversation-cognitive-engine.js";
 
 
 // =====================================
@@ -144,7 +145,7 @@ function normalizeWhatsAppDigits(value) {
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
 }
 
-function stripWhatsAppExportMetadata(input) {
+export function stripWhatsAppExportMetadata(input) {
   const original = String(input || "");
   const normalizedInput = normalizeWhatsAppDigits(original)
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
@@ -170,8 +171,13 @@ function stripWhatsAppExportMetadata(input) {
   let currentGroup = null;
   let foundHeader = false;
 
-  const isSystemOrAcknowledgement = body =>
-    /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام|شكرا|شكرًا|شكراً|👍|👌|✅)[.!؟\s]*$/i.test(String(body || "").trim());
+  const isSystemOrAcknowledgement = body => {
+    const normalized = normalizeArabicText(body)
+      .replace(/[.,،؛:!?؟]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام(?:\s+(?:شكرا|متشكرين?|خلي الطلب زي ما هو))*|شكرا(?:\s+جزيلا)?|👍|👌|✅)$/i.test(normalized);
+  };
 
   const isClearContinuation = body =>
     /^(?:وبالمناسبة|وبالنسبة|استكمال|تكملة|تعديل على الطلب|تصحيح الطلب|رقم العميل\s*[:：]|رقم الهاتف(?:\s+البديل)?\s*[:：]|العنوان\s*[:：]|المحافظة\s*[:：]|الاسم\s*[:：]|اسم العميل\s*[:：])/i.test(String(body || "").trim());
@@ -216,7 +222,13 @@ function stripWhatsAppExportMetadata(input) {
     } else if (!foundHeader) {
       if (rawLine.trim()) preamble.push(rawLine);
     } else if (rawLine.trim() && currentGroup) {
-      currentGroup.messages.push(rawLine);
+      // Lines below a WhatsApp timestamp belong to the same exported message.
+      // Keep them in that message so customer identity/address fields are not
+      // split away from the order event and message indexes stay trustworthy.
+      const lastMessageIndex = currentGroup.messages.length - 1;
+      if (lastMessageIndex >= 0) {
+        currentGroup.messages[lastMessageIndex] += "\n" + rawLine.trim();
+      }
     }
   }
 
@@ -897,13 +909,13 @@ function normalizeOrder(order) {
   });
 
   if (normalized.shipping === null) missing.push("shipping");
-  if (normalized.discount === null) missing.push("discount");
+  // An unmentioned discount stays null and is optional; use zero only for arithmetic.
   if (normalized.sourceTotal !== null && normalized.products.length > 0 &&
       normalized.products.every(product => product.quantity !== null && Number.isInteger(product.quantity) &&
         product.quantity > 0 && product.unitPrice !== null) &&
-      normalized.shipping !== null && normalized.discount !== null) {
+      normalized.shipping !== null) {
     const calculatedTotal = normalized.products.reduce((sum, product) => sum + product.quantity * product.unitPrice, 0) +
-      normalized.shipping - normalized.discount;
+      normalized.shipping - (normalized.discount ?? 0);
     normalized.calculatedTotal = Number(calculatedTotal.toFixed(2));
     normalized.totalMismatch = Math.abs(normalized.calculatedTotal - normalized.sourceTotal) > 0.01;
     if (normalized.totalMismatch) normalized.warnings.push(
@@ -932,7 +944,7 @@ export default {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization"
+        "Content-Type, Authorization, X-NEXORA-Test-Secret"
     };
 
     const json = (data, status = 200) =>
@@ -944,10 +956,64 @@ export default {
         }
       });
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: corsHeaders
+    const requestUrl = new URL(request.url);
+    const isolatedTestRequest = requestUrl.pathname === "/__test/whatsapp";
+
+    if (request.method === "GET" && isolatedTestRequest) {
+      const page = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXORA WhatsApp Test</title>
+<style>
+body{font-family:system-ui;background:#070d1b;color:#eef4ff;margin:0;padding:20px}
+main{max-width:850px;margin:auto}h2{color:#e9ae36}
+label{display:block;margin:14px 0 6px}
+input,textarea{box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #33445f;background:#101b2e;color:#fff;font:inherit}
+textarea{min-height:300px;line-height:1.7}
+button{margin-top:14px;padding:12px 20px;border:0;border-radius:9px;background:#e9ae36;color:#101522;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b2e;padding:14px;border-radius:9px}
+small{color:#9fb0c8}
+</style></head>
+<body><main>
+<h2>NEXORA — اختبار WhatsApp Intelligence</h2>
+<p>بيئة تجريبية لتحليل المحادثات فقط. لا يتم إنشاء طلبات أو تعديل بيانات المتجر.</p>
+<label for="secret">مفتاح الاختبار (NEXORA_TEST_SECRET)</label>
+<input id="secret" type="password" autocomplete="off" placeholder="أدخل المفتاح المحفوظ في Cloudflare">
+<label for="message">محادثة WhatsApp / التصدير</label>
+<textarea id="message" placeholder="الصق المحادثة هنا..."></textarea>
+<button id="run">حلّل المحادثة</button>
+<p><small>النتيجة للمراجعة فقط. لا تشارك مفتاح الاختبار مع أي شخص.</small></p>
+<pre id="result">النتيجة ستظهر هنا...</pre>
+</main>
+<script>
+const button=document.getElementById("run");
+button.addEventListener("click",async()=>{
+ const secret=document.getElementById("secret").value.trim();
+ const message=document.getElementById("message").value.trim();
+ const result=document.getElementById("result");
+ if(!secret||!message){result.textContent="أدخل مفتاح الاختبار والمحادثة أولاً.";return;}
+ button.disabled=true;button.textContent="جارٍ التحليل...";
+ result.textContent="جارٍ إرسال المحادثة للتحليل...";
+ try{
+  const response=await fetch(location.pathname,{method:"POST",headers:{"Content-Type":"application/json","X-NEXORA-Test-Secret":secret},body:JSON.stringify({mode:"orders_v2",message})});
+  const data=await response.json();result.textContent=JSON.stringify(data,null,2);
+ }catch(error){result.textContent="تعذر الاتصال: "+String(error);}
+ finally{button.disabled=false;button.textContent="حلّل المحادثة";}
+});
+</script></body></html>`;
+      return new Response(page, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        }
       });
+    }
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders });
     }
 
     if (request.method !== "POST") {
@@ -956,6 +1022,16 @@ export default {
       }, 405);
     }
 
+    // Isolated parser test endpoint: only enabled with a dashboard-managed secret.
+    // This endpoint is limited to orders_v2 extraction and never writes store data.
+    if (isolatedTestRequest) {
+      const suppliedSecret = request.headers.get("X-NEXORA-Test-Secret") || "";
+      if (!env.NEXORA_TEST_SECRET || suppliedSecret !== env.NEXORA_TEST_SECRET) {
+        return json({ error: "Not found" }, 404);
+      }
+    }
+
+    if (!isolatedTestRequest) {
     // Require an authenticated, active NEXORA merchant before using paid AI resources.
     const authorization = request.headers.get("Authorization") || "";
     if (!authorization.startsWith("Bearer ")) {
@@ -1039,6 +1115,7 @@ export default {
       return json({ error: "Active merchant account required" }, 403);
     }
 
+    }
     if (!env.AI) {
       return json({
         error: "Workers AI binding is not configured",
@@ -1079,6 +1156,9 @@ export default {
       }
 
       const mode = body?.mode || "orders";
+      if (isolatedTestRequest && mode !== "orders_v2") {
+        return json({ error: "Test endpoint only supports orders_v2" }, 403);
+      }
 
       if (mode !== "support" && mode !== "orders" && mode !== "orders_v2" && mode !== "business") {
         return json({
@@ -1128,23 +1208,21 @@ export default {
               senderLabel: String(group.senderLabel || ""),
               messages
             };
-            const modelResult = await env.AI.run(
-              "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-              {
-                messages: [
-                  { role: "system", content: EVENT_EXTRACTION_PROMPT },
-                  {
-                    role: "user",
-                    content: "حلّل هذا السجل كاملًا كسياق محادثة واحد. استخدم فهم السياق والضمائر وتسلسل الرسائل لتحديد الطلبات والإضافات والتصحيحات. لا تستخرج تفكيرك الداخلي. أخرج سجل الأحداث المنظم فقط، مع اقتباس حرفي لكل قيمة. لا تستخدم اسم المرسل كاسم عميل.\n\n" + formatThreadForPrompt(thread)
-                  }
-                ],
-                temperature: 0.05,
-                max_tokens: 4000
+            const cognitiveResult = await analyzeConversationThread({
+              thread,
+              extractionPrompt: EVENT_EXTRACTION_PROMPT,
+              formatThread: formatThreadForPrompt,
+              runModel: async (messages, options) => {
+                const modelResult = await env.AI.run(
+                  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                  { messages, ...options }
+                );
+                return typeof modelResult === "string"
+                  ? modelResult
+                  : String(modelResult?.response ?? modelResult?.choices?.[0]?.message?.content ?? "");
               }
-            );
-            const output = typeof modelResult === "string"
-              ? modelResult
-              : String(modelResult?.response ?? modelResult?.choices?.[0]?.message?.content ?? "");
+            });
+            const output = cognitiveResult.eventsOutput;
             if (!output.trim()) throw new Error("نموذج الفهم رجع استجابة فارغة للمجموعة " + group.groupId);
             const events = parseEventResponse(output);
             const reduced = reduceThreadEvents(events, thread);
@@ -1171,7 +1249,10 @@ export default {
             note: order.note || ""
           });
           normalized.sourceSenderLabel = String(order.senderLabel || "");
+          const finalValidation = validateFinalOrder(normalized);
           normalized.requiresManualReview =
+            finalValidation.missingFields.length > 0 ||
+            finalValidation.totalMismatch === true ||
             v2ReviewItems.some(item => item.groupId === order.sourceGroupId) ||
             v2RejectedEvents.some(item => item.groupId === order.sourceGroupId);
           normalized.sourceEvidence = Array.isArray(order.sourceEvidence) ? order.sourceEvidence : [];
@@ -1185,6 +1266,12 @@ export default {
           }
           if (v2RejectedEvents.some(item => item.groupId === order.sourceGroupId)) {
             validationWarnings.push("تم استبعاد بعض القيم من هذه المحادثة لأن دليلها لم يطابق نص الرسالة.");
+          }
+          if (finalValidation.missingFields.length) {
+            validationWarnings.push("توجد حقول أساسية ناقصة وتحتاج مراجعة قبل اعتماد الطلب: " + finalValidation.missingFields.join(", "));
+          }
+          if (finalValidation.totalMismatch) {
+            validationWarnings.push("الإجمالي المذكور لا يطابق الإجمالي المحسوب؛ يلزم التحقق اليدوي.");
           }
           normalized.warnings = [...new Set([...(normalized.warnings || []), ...validationWarnings])];
           return normalized;
