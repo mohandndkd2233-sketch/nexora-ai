@@ -581,7 +581,7 @@ test("replaces malformed model add-product events with grounded source extractio
   assert.equal(reduced.rejectedEvents.length,0);
 });
 
-test("final order validation flags unknown shipping, discount, and added-item price", () => {
+test("final validation treats an unmentioned discount as optional but keeps unknown shipping and price in review", () => {
   const result = validateFinalOrder({
     customerName:"محمد",
     phones:["01234567890"],
@@ -593,6 +593,22 @@ test("final order validation flags unknown shipping, discount, and added-item pr
     sourceTotal:null
   });
   assert.ok(result.missingFields.includes("shipping"));
-  assert.ok(result.missingFields.includes("discount"));
+  assert.ok(!result.missingFields.includes("discount"));
   assert.ok(result.missingFields.includes("products[1].unitPrice"));
+});
+
+test("calculates totals with no stated discount without inventing a stored discount", () => {
+  const result = validateFinalOrder({
+    customerName:"سارة",
+    phones:["01112345678"],
+    governorate:"الجيزة",
+    address:"فيصل",
+    products:[{name:"اختبار الصورة",quantity:3,unitPrice:80}],
+    shipping:50,
+    discount:null,
+    sourceTotal:290
+  });
+  assert.deepEqual(result.missingFields, []);
+  assert.equal(result.calculatedTotal, 290);
+  assert.equal(result.totalMismatch, false);
 });
