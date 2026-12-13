@@ -1,4 +1,5 @@
 import test from "node:test";
+import { stripWhatsAppExportMetadata } from "../worker.js";
 import assert from "node:assert/strict";
 import {
   splitWhatsAppConversation,
@@ -44,6 +45,25 @@ const sample = `[13/12/2026, 10:15] أحمد محمد:
 
 [13/12/2026, 10:29] محمد علي:
 معلش، واحد بس مش 2`;
+
+
+test("keeps multiline WhatsApp bodies intact and ignores punctuated acknowledgements", () => {
+  const input = `[13/12/2026, 10:00] Ahmed:
+الاسم أحمد، رقم 01012345678، القاهرة مدينة نصر عباس العقاد.
+عايز 2 من منتج اختبار، سعر القطعة 100 جنيه، والشحن 40.
+[13/12/2026, 10:02] Sarah: تمام، شكراً.
+[13/12/2026, 10:04] Ahmed: ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول.`;
+  const result = stripWhatsAppExportMetadata(input);
+  assert.equal(result.metadata.messageHeadersCount, 3);
+  assert.equal(result.metadata.uniqueSenderCount, 2);
+  assert.equal(result.metadata.ignoredNonOrderMessagesCount, 1);
+  assert.equal(result.metadata.continuationMessagesCount, 1);
+  assert.equal(result.groups.length, 1);
+  assert.equal(result.groups[0].messages.length, 2);
+  assert.match(result.groups[0].messages[0].text, /01012345678/);
+  assert.match(result.groups[0].messages[0].text, /الشحن 40/);
+  assert.match(result.groups[0].messages[1].text, /نفس طلبي الأول/);
+});
 
 // Regression suite entry point.
 test("splits WhatsApp export into sender threads without losing messages", () => {
