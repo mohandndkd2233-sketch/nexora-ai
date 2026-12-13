@@ -110,7 +110,7 @@ export function validateConversationMap(raw, thread) {
       item.intent = "add_product";
       item.orderId = target;
       item.summary = "إضافة صنف مرتبطة بالطلب السابق الوحيد";
-    } else if (/(?:تصحيح|معلش|واحد(?:ة)?\s+بس\s+(?:مش|بدل)|قطعة\s+واحد(?:ة)?\s+بس)/.test(text)) {
+    } else if (/(?:تصحيح|معلش).*(?:واحد|واحدة|\\d+).*(?:مش|بدل)|(?:واحد(?:ة)?\\s+بس\\s+(?:مش|بدل)|قطعة\\s+واحد(?:ة)?\\s+بس)/.test(text)) {
       item.intent = "correct_quantity";
       item.orderId = target;
       item.targetProductIndex = 0;
@@ -274,7 +274,7 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
 
     // Recover a plain, explicitly worded quantity correction only when one target item is known.
     if (mapItem.intent === "correct_quantity" && !hasEvent(index, "correct_quantity")) {
-      const match = normalized.match(/(?:قطعه\s*)?(واحده|واحد|1)\s+بس\s+(?:مش|بدل)\s+(?:اتنين|اثنين|تنين|2)/);
+      const match = normalized.match(/(?:قطعه\s*)?(واحدة|واحده|واحد|1)\s+بس\s+(?:مش|بدل)\s+(?:اتنين|اثنين|تنين|2)/);
       const priorCount = productCounts.get(mapItem.orderId) || 0;
       if (match && priorCount === 1) {
         const quantity = numericToken(match[1]);
@@ -284,7 +284,7 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
 
     // Recover a simple added item when the message explicitly says add + quantity + product.
     if (mapItem.intent === "add_product" && !hasEvent(index, "add_product")) {
-      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\s+كمان)?\s+(?:(?:قطعه)\s+)?(واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\s+(.+?)(?=\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
+      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\s+كمان)?\s+(?:(?:قطعه)\s+)?(واحدة|واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\s+(.+?)(?=\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
       if (match) {
         const quantity = numericToken(match[1]);
         const name = match[2].trim();
