@@ -84,7 +84,7 @@ export const EVENT_EXTRACTION_PROMPT = `أنت محلل محادثات طلبا�
       "orderId": "o1",
       "messageIndex": 0,
       "productIndex": 0,
-      "field": "customerName | phones | governorate | address | shipping | discount | sourceTotal",
+      "field": "customerName | phone | governorate | address | shipping | discount | sourceTotal",
       "value": null,
       "evidence": "اقتباس حرفي قصير من نص الرسالة",
       "product": {
@@ -220,7 +220,7 @@ export function validateEvents(events, thread) {
       if (!evidenceExists(message, event.evidence) || !valueSupported(event.value, event.evidence)) ok = false;
     }
     if (event.type === "set_order_field") {
-      if (!["customerName","phones","governorate","address","shipping","discount","sourceTotal"].includes(event.field)) ok = false;
+      if (!["customerName","phone","governorate","address","shipping","discount","sourceTotal"].includes(event.field)) ok = false;
       if (!evidenceExists(message, event.evidence) || !valueSupported(event.value, event.evidence)) ok = false;
     }
     if (ok) valid.push({ ...event, messageIndex: index });
@@ -322,9 +322,12 @@ export function reduceThreadEvents(events, thread) {
       if (["shipping","discount","sourceTotal"].includes(event.field) && value === null) {
         reviewItems.push({ messageIndex: event.messageIndex, reason: "قيمة مالية غير صالحة" });
       } else {
-        order[event.field] = event.field === "phones"
-          ? (Array.isArray(value) ? value : value ? [String(value)] : [])
-          : value;
+        if (event.field === "phone") {
+          const phone = String(value || "").replace(/\D/g, "");
+          if (phone) order.phones = [...new Set([...(order.phones || []), phone])];
+        } else {
+          order[event.field] = value;
+        }
         if (event.field === "sourceTotal") order.sourceTotalProvided = true;
         order.sourceEvidence = order.sourceEvidence || [];
         order.sourceEvidence.push({ field: event.field, value, quote: event.evidence, messageIndex: event.messageIndex });
