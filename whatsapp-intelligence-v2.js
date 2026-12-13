@@ -200,6 +200,8 @@ function valueSupported(value, evidence) {
   if (v.startsWith("ال") && v.length > 3) articleVariants.push(v.slice(2));
   else if (v.length > 3) articleVariants.push("ال" + v);
   if (articleVariants.some(candidate => e.includes(candidate))) return true;
+  const valueTokens = v.split(" ").filter(Boolean);
+  if (valueTokens.length > 1 && valueTokens.every(token => e.includes(token))) return true;
   const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
   if (quantityWords[v]) return e.includes(v);
   const reverseQuantityWords = {
@@ -278,7 +280,11 @@ export function reduceThreadEvents(events, thread) {
 
   const orderedEvents = validated.valid
     .map((event, index) => ({ event, index }))
-    .sort((a, b) => a.event.messageIndex - b.event.messageIndex || a.index - b.index)
+    .sort((a, b) =>
+      a.event.messageIndex - b.event.messageIndex ||
+      (a.event.type === "start_order" ? 0 : 1) - (b.event.type === "start_order" ? 0 : 1) ||
+      a.index - b.index
+    )
     .map(item => item.event);
   for (const event of orderedEvents) {
     if (event.type === "ignore") continue;
