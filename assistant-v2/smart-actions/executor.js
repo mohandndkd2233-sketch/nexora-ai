@@ -3,7 +3,7 @@ import { buildSmartActionAuditEvent } from "./audit.js";
 
 const ALLOWED = {
   invoice: new Set(["paid", "unpaid", "pending"]),
-  order: new Set(["new", "processing", "shipped", "delivered"])
+  order: new Set(["new", "processing", "completed"])
 };
 
 const MAX_BATCH = 100;
@@ -15,9 +15,8 @@ const TRANSITIONS = {
   },
   order: {
     new: new Set(["processing"]),
-    processing: new Set(["shipped"]),
-    shipped: new Set(["delivered"]),
-    delivered: new Set()
+    processing: new Set(["completed"]),
+    completed: new Set()
   }
 };
 
