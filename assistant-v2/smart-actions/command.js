@@ -73,7 +73,7 @@ export function resolveSmartActionCommand(input) {
   if (!targetType) return rejected("missing_record_type", "حدد هل تقصد طلبات أم فواتير.");
 
   // Separate an explicitly declared current status from the requested destination.
-  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\\s*[:：]?\\s*([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى)\\s+|$)/i);
+  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
   const destinationText = currentMatch ? sourceText.replace(currentMatch[0], " ") : sourceText;
   const statuses = findStatus(destinationText);
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
@@ -92,7 +92,6 @@ export function resolveSmartActionCommand(input) {
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
   // Optional current-status filter is accepted only when introduced explicitly.
-  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
   if (currentMatch) currentStatuses.push(...findStatus(currentMatch[1]));
 
   const filters = {};
