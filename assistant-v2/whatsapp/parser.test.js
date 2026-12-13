@@ -73,3 +73,48 @@ test("pairs each explicit quantity with the product immediately preceding it", (
     [["قميص", 2], ["بنطلون", 1]]
   );
 });
+
+import { validateHumanReviewedDraft } from "./review.js";
+
+test("human review gate blocks persistence when confirmation is absent", () => {
+  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {});
+  assert.equal(result.valid, false);
+  assert.equal(result.persistenceAllowed, false);
+  assert.ok(result.errors.includes("human_confirmation_required"));
+});
+
+test("human review gate requires catalog choice and explicit prices and fees", () => {
+  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {
+    confirmed: true,
+    reviewedBy: "owner-1",
+    customer: {
+      customerName: "سارة",
+      phone: "01012345678",
+      governorate: "القاهرة",
+      address: "عنوان مؤكد"
+    },
+    items: [{ catalogProductId: "product-1", quantity: 2, unitPrice: 150 }],
+    shippingFee: 0,
+    discount: 0
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.persistenceAllowed, false);
+  assert.equal(result.normalized.items[0].catalogProductId, "product-1");
+  assert.equal(result.normalized.shippingFee, 0);
+});
+
+test("human review gate rejects missing customer, item and fee confirmations", () => {
+  const parsed = parseWhatsAppText("المنتج: قميص\\nالكمية: 2");
+  const result = validateHumanReviewedDraft({ mode: "draft_only", order: parsed.orders[0] }, {
+    confirmed: true,
+    reviewedBy: "owner-1",
+    customer: { customerName: "سارة" },
+    items: [{ catalogProductId: "", quantity: 0, unitPrice: null }]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("customer_phone_must_be_confirmed"));
+  assert.ok(result.errors.includes("item_0_catalog_product_required"));
+  assert.ok(result.errors.includes("shipping_fee_must_be_explicitly_confirmed"));
+});
