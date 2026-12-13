@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzeSyntheticWhatsAppWithGemini } from "./gemini.js";
+
+const env = { GEMINI_API_KEY: "test-key" };
+
+function fakeFetch(payload, status = 200) {
+  return async (url, options) => {
+    assert.match(url, /gemini-2\.5-flash-lite:generateContent$/);
+    assert.equal(options.headers["x-goog-api-key"], "test-key");
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => payload
+    };
+  };
+}
+
+test("rejects real or unclassified conversation content before network call", async () => {
+  let called = false;
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "synthetic sample",
+      dataClassification: "customer"
+    }, env, async () => { called = true; }),
+    /free_tier_synthetic_data_only/
+  );
+  assert.equal(called, false);
+});
+
+test("requires an API key", async () => {
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "طلب تجريبي: 2 قميص",
+      dataClassification: "synthetic"
+    }, {}, fakeFetch({})),
+    /gemini_api_key_missing/
+  );
+});
+
+test("accepts only evidence-backed synthetic suggestions", async () => {
+  const input = "طلب تجريبي: ٢ قميص";
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{
+              productText: "قميص",
+              quantity: 2,
+              evidence: "٢ قميص"
+            }],
+            unresolved: []
+          })
+        }]
+      }
+    }]
+  };
+  const result = await analyzeSyntheticWhatsAppWithGemini({
+    text: input,
+    dataClassification: "synthetic"
+  }, env, fakeFetch(payload));
+
+  assert.equal(result.items[0].quantity, 2);
+  assert.equal(result.items[0].catalogMatch, null);
+  assert.equal(result.items[0].unitPrice, null);
+  assert.equal(result.persistenceAllowed, false);
+});
+
+test("rejects invented product evidence", async () => {
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{
+              productText: "فستان",
+              quantity: 1,
+              evidence: "فستان واحد"
+            }],
+            unresolved: []
+          })
+        }]
+      }
+    }]
+  };
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "الطلب: قميص",
+      dataClassification: "synthetic"
+    }, env, fakeFetch(payload)),
+    /gemini_evidence_not_verifiable/
+  );
+});
+
+test("rejects a quantity that is not numerically present in its evidence", async () => {
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{
+              productText: "قميص",
+              quantity: 3,
+              evidence: "قميص"
+            }],
+            unresolved: []
+          })
+        }]
+      }
+    }]
+  };
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "قميص",
+      dataClassification: "synthetic"
+    }, env, fakeFetch(payload)),
+    /gemini_quantity_without_numeric_evidence/
+  );
+});
+
+test("rejects malformed JSON from the provider", async () => {
+  const payload = {
+    candidates: [{ content: { parts: [{ text: "not-json" }] } }]
+  };
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "قميص",
+      dataClassification: "synthetic"
+    }, env, fakeFetch(payload)),
+    SyntaxError
+  );
+});
+
+test("surfaces provider errors without exposing request data", async () => {
+  await assert.rejects(
+    analyzeSyntheticWhatsAppWithGemini({
+      text: "قميص",
+      dataClassification: "synthetic"
+    }, env, fakeFetch({}, 429)),
+    /gemini_request_failed_429/
+  );
+});
