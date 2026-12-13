@@ -1171,6 +1171,9 @@ export default {
             note: order.note || ""
           });
           normalized.sourceSenderLabel = String(order.senderLabel || "");
+          normalized.requiresManualReview =
+            v2ReviewItems.some(item => item.groupId === order.sourceGroupId) ||
+            v2RejectedEvents.some(item => item.groupId === order.sourceGroupId);
           normalized.sourceEvidence = Array.isArray(order.sourceEvidence) ? order.sourceEvidence : [];
           normalized.products = normalized.products.map((product, index) => ({
             ...product,
