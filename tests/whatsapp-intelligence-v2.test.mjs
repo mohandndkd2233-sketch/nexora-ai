@@ -392,7 +392,8 @@ test("creates the order before applying same-message fields even if model event 
 import {
   analyzeConversationThread,
   validateConversationMap,
-  bindEventsToConversationMap
+  bindEventsToConversationMap,
+  augmentEventsWithDeterministicFollowups
 } from "../conversation-cognitive-engine.js";
 
 test("conversation map keeps follow-ups attached to a known order and marks unknown targets ambiguous", () => {
@@ -474,4 +475,68 @@ test("missing start event suspends all dependent events", () => {
   assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===0));
   assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===1));
   assert.ok(!events.some(event=>event.type==="add_product"));
+});
+
+
+test("deterministically recovers explicit shipping, add-product, and total follow-ups", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"عايز 2 من اختبار سعر القطعة 100 جنيه والشحن 40" },
+    { messageIndex:1, text:"ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول، السعر لسه هحدده" },
+    { messageIndex:2, text:"الإجمالي بتاعي 340 جنيه" }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"},
+    {messageIndex:2,intent:"ambiguous"}
+  ]}, thread);
+  assert.equal(map.messages[1].intent,"add_product");
+  assert.equal(map.messages[1].orderId,"o1");
+  assert.equal(map.messages[2].intent,"update_order");
+  const initialEvents = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار",evidence:"2 من اختبار"},
+      quantity:{value:2,evidence:"2 من اختبار"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"",evidence:""}
+    }
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(initialEvents,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders.length,1);
+  assert.equal(reduced.orders[0].products.length,2);
+  assert.equal(reduced.orders[0].products[1].name,"اختبار");
+  assert.equal(reduced.orders[0].products[1].quantity,1);
+  assert.equal(reduced.orders[0].products[1].unitPrice,null);
+  assert.match(reduced.orders[0].products[1].variant,/ازرق/);
+  assert.equal(reduced.orders[0].shipping,40);
+  assert.equal(reduced.orders[0].sourceTotal,340);
+  assert.equal(reduced.reviewItems.length,0);
+});
+
+test("deterministically applies a quantity correction only when the order has one known product", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"أنا عايز 2 اختبار الصورة السعر 80 للواحد" },
+    { messageIndex:1, text:"تصحيح، أنا عايز قطعة واحدة بس مش اتنين." }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"}
+  ]},thread);
+  assert.equal(map.messages[1].intent,"correct_quantity");
+  const events = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار الصورة",evidence:"2 اختبار الصورة"},
+      quantity:{value:2,evidence:"2 اختبار الصورة"},
+      unitPrice:{value:80,evidence:"السعر 80"},
+      variant:{value:"",evidence:""}
+    }
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(events,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders[0].products[0].quantity,1);
+  assert.equal(reduced.reviewItems.length,0);
 });
