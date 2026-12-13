@@ -1,32 +1,23 @@
 // NEXORA Cognitive Conversation Orchestrator
-// Separates contextual understanding from evidence-bound field extraction.
+// Context is resolved first; extracted events are rebound to trusted local order IDs.
 
-export const CONVERSATION_MAP_PROMPT = `أنت محلل سياق لمحادثات متجر. مهمتك فهم تسلسل المحادثة قبل استخراج أي بيانات.
-أخرج JSON فقط بالشكل:
+export const CONVERSATION_MAP_PROMPT = `أنت محلل سياق لمحادثات متجر. افهم تسلسل المحادثة قبل استخراج البيانات.
+أخرج JSON فقط:
 {
   "messages": [
-    {
-      "messageIndex": 0,
-      "intent": "new_order | add_product | correct_quantity | update_order | acknowledge | unrelated | ambiguous",
-      "orderId": "o1",
-      "targetProductIndex": null,
-      "summary": "وصف قصير للفعل الظاهر في الرسالة"
-    }
-  ],
-  "orders": [
-    { "orderId": "o1", "startMessageIndex": 0, "messageIndexes": [0, 2] }
+    { "messageIndex": 0, "intent": "new_order | add_product | correct_quantity | update_order | acknowledge | unrelated | ambiguous", "orderId": "o1", "targetProductIndex": null, "summary": "ملخص قصير" }
   ]
 }
-قواعد:
+القواعد:
 - اقرأ كل الرسائل بالترتيب كسياق واحد، ولا تفترض أن كل رسالة طلب جديد.
-- ابدأ معرفًا جديدًا o1 ثم o2 فقط عندما توجد نية شراء مستقلة واضحة.
-- الإضافة أو التصحيح أو الإجمالي اللاحق يرتبط بالطلب السابق فقط إذا كان المرجع واضحًا.
-- لا تربط رسالة بطلب إذا كان هناك أكثر من احتمال؛ استخدم ambiguous و orderId فارغًا.
+- new_order فقط عند وجود نية شراء مستقلة واضحة.
+- add_product وcorrect_quantity وupdate_order تربط بطلب سابق فقط إذا كان المرجع واضحًا.
+- إذا كان الربط غير مؤكد استخدم ambiguous واترك orderId فارغًا.
 - الشكر والتأكيد دون تغيير بيانات acknowledge.
-- لا تستنتج هوية العميل أو بياناته من اسم مرسل واتساب؛ هو مجرد سياق للمحادثة.
-- لا تستخرج أسعارًا أو كميات أو أسماء منتجات هنا؛ هذه المرحلة لتحديد بنية الحوار فقط.
-- يجب أن يظهر كل messageIndex مرة واحدة، من صفر وحتى آخر رسالة.
-- لا تكتب تفكيرك الداخلي. اكتب ملخصًا قصيرًا قابلًا للمراجعة فقط.`;
+- لا تستنتج هوية العميل من اسم مرسل واتساب.
+- لا تستخرج أسماء أو أسعار أو كميات أو عناوين في هذه المرحلة.
+- أدرج كل messageIndex مرة واحدة من صفر حتى آخر رسالة.
+- لا تكتب تفكيرك الداخلي.`;
 
 const VALID_INTENTS = new Set([
   "new_order", "add_product", "correct_quantity", "update_order",
@@ -40,115 +31,110 @@ export function parseModelObject(output) {
     .replace(/\s*```\s*$/, "")
     .trim();
   let parsed;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch (_) {
-    throw new Error("تعذر قراءة خريطة سياق المحادثة بصيغة JSON");
-  }
+  try { parsed = JSON.parse(cleaned); }
+  catch (_) { throw new Error("تعذر قراءة استجابة النموذج بصيغة JSON"); }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("خريطة سياق المحادثة ليست كائن JSON");
+    throw new Error("استجابة النموذج ليست كائن JSON");
   }
   return parsed;
 }
 
 export function validateConversationMap(raw, thread) {
-  const messageCount = Array.isArray(thread?.messages) ? thread.messages.length : 0;
-  const source = Array.isArray(raw?.messages) ? raw.messages : [];
-  const messages = [];
-  const seen = new Set();
-  for (const item of source) {
+  const count = Array.isArray(thread?.messages) ? thread.messages.length : 0;
+  const byIndex = new Map();
+  for (const item of Array.isArray(raw?.messages) ? raw.messages : []) {
     const index = Number(item?.messageIndex);
-    if (!Number.isInteger(index) || index < 0 || index >= messageCount || seen.has(index)) continue;
+    if (!Number.isInteger(index) || index < 0 || index >= count || byIndex.has(index)) continue;
     const intent = VALID_INTENTS.has(item?.intent) ? item.intent : "ambiguous";
-    const orderId = typeof item?.orderId === "string" && /^o\d{1,3}$/.test(item.orderId)
+    const rawOrderId = typeof item?.orderId === "string" && /^o\d{1,3}$/.test(item.orderId)
       ? item.orderId : "";
-    messages.push({
+    byIndex.set(index, {
       messageIndex: index,
       intent,
-      orderId: intent === "ambiguous" || intent === "unrelated" || intent === "acknowledge" ? "" : orderId,
-      targetProductIndex: item?.targetProductIndex !== null && item?.targetProductIndex !== undefined &&
-        Number.isInteger(Number(item.targetProductIndex)) ? Number(item.targetProductIndex) : null,
+      rawOrderId: ["ambiguous", "unrelated", "acknowledge"].includes(intent) ? "" : rawOrderId,
+      targetProductIndex: item?.targetProductIndex !== null &&
+        item?.targetProductIndex !== undefined &&
+        Number.isInteger(Number(item.targetProductIndex)) &&
+        Number(item.targetProductIndex) >= 0 ? Number(item.targetProductIndex) : null,
       summary: String(item?.summary || "").slice(0, 180)
     });
-    seen.add(index);
   }
-  for (let index = 0; index < messageCount; index++) {
-    if (!seen.has(index)) messages.push({
-      messageIndex: index, intent: "ambiguous", orderId: "",
-      targetProductIndex: null, summary: "لم تُصنّف هذه الرسالة في خريطة السياق"
+  const messages = [];
+  for (let index = 0; index < count; index++) {
+    messages.push(byIndex.get(index) || {
+      messageIndex: index, intent: "ambiguous", rawOrderId: "",
+      targetProductIndex: null, summary: "لم تُصنّف الرسالة"
     });
   }
-  messages.sort((a, b) => a.messageIndex - b.messageIndex);
-  // Re-number orders locally in chronological order. The model's IDs are labels,
-  // never trusted identifiers. Follow-ups are rebound to these canonical IDs.
-  const starts = safeMessages.filter(item => item.intent === "new_order" && item.orderId);
-  const rawCounts = new Map();
-  for (const item of starts) rawCounts.set(item.orderId, (rawCounts.get(item.orderId) || 0) + 1);
-  const canonicalByRaw = new Map();
-  let nextOrder = 1;
+
+  // Model-provided IDs are labels only. Assign canonical IDs locally.
+  const starts = messages.filter(item => item.intent === "new_order" && item.rawOrderId);
+  const counts = new Map();
+  for (const item of starts) counts.set(item.rawOrderId, (counts.get(item.rawOrderId) || 0) + 1);
+  const canonical = new Map();
+  let sequence = 1;
   for (const item of starts) {
-    if (rawCounts.get(item.orderId) !== 1) {
+    if (counts.get(item.rawOrderId) !== 1) {
       item.intent = "ambiguous";
-      item.orderId = "";
-      item.summary = "معرّف الطلب مكرر؛ تعذر تحديد بداية مستقلة";
-      continue;
+      item.rawOrderId = "";
+      item.summary = "معرّف بداية الطلب مكرر";
+    } else {
+      canonical.set(item.rawOrderId, "o" + sequence++);
     }
-    canonicalByRaw.set(item.orderId, "o" + nextOrder++);
   }
-  const safeCanonicalMessages = safeMessages.map(item => {
-    if (item.intent === "new_order") {
-      const canonical = canonicalByRaw.get(item.orderId);
-      return canonical ? { ...item, orderId: canonical } : {
-        ...item, intent: "ambiguous", orderId: "", summary: "بداية الطلب بلا معرّف موثوق"
+
+  const normalized = messages.map(item => {
+    if (["new_order", "add_product", "correct_quantity", "update_order"].includes(item.intent)) {
+      const id = canonical.get(item.rawOrderId);
+      if (!id) return {
+        ...item, intent: "ambiguous", orderId: "",
+        summary: item.summary || "مرجع الطلب غير مؤكد"
       };
-    }
-    if (["add_product", "correct_quantity", "update_order"].includes(item.intent)) {
-      const canonical = canonicalByRaw.get(item.orderId);
-      return canonical ? { ...item, orderId: canonical } : {
-        ...item, intent: "ambiguous", orderId: "", summary: "مرجع الطلب غير مؤكد"
-      };
+      return { ...item, orderId: id };
     }
     return { ...item, orderId: "" };
   });
-  const orders = [...new Set(safeCanonicalMessages
-    .filter(item => item.intent === "new_order")
-    .map(item => item.orderId))].map(orderId => ({
+  const orders = [...new Set(normalized.filter(item => item.intent === "new_order").map(item => item.orderId))]
+    .map(orderId => ({
       orderId,
-      startMessageIndex: safeCanonicalMessages.find(item => item.intent === "new_order" && item.orderId === orderId)?.messageIndex ?? -1,
-      messageIndexes: safeCanonicalMessages.filter(item => item.orderId === orderId).map(item => item.messageIndex)
+      startMessageIndex: normalized.find(item => item.intent === "new_order" && item.orderId === orderId).messageIndex,
+      messageIndexes: normalized.filter(item => item.orderId === orderId).map(item => item.messageIndex)
     }));
-  return { messages: safeCanonicalMessages, orders };
+  return { messages: normalized, orders };
 }
 
 export function bindEventsToConversationMap(events, conversationMap) {
   const mapByIndex = new Map((conversationMap?.messages || []).map(item => [item.messageIndex, item]));
-  const source = Array.isArray(events) ? events : [];
   const bound = [];
-  const seenActions = new Set();
-  const compatibility = {
+  const processed = new Set();
+  const compatible = {
     new_order: new Set(["start_order", "set_order_field"]),
     add_product: new Set(["add_product", "set_order_field"]),
     correct_quantity: new Set(["correct_quantity", "set_order_field"]),
     update_order: new Set(["add_product", "update_product", "correct_quantity", "set_order_field"])
   };
-  for (const event of source) {
-    const mapped = mapByIndex.get(Number(event?.messageIndex));
+
+  for (const raw of Array.isArray(events) ? events : []) {
+    const event = raw && typeof raw === "object" ? raw : {};
+    const index = Number(event.messageIndex);
+    const mapped = mapByIndex.get(index);
     if (!mapped) {
-      bound.push({ type: "unresolved", messageIndex: Number(event?.messageIndex), reason: "رسالة الحدث غير موجودة في خريطة السياق" });
+      bound.push({ type: "unresolved", messageIndex: index, reason: "رسالة الحدث غير موجودة في خريطة السياق" });
+      continue;
+    }
+    processed.add(index);
+    if (event.type === "unresolved") {
+      bound.push({ ...event, orderId: "" });
       continue;
     }
     if (event.type === "ignore" && ["acknowledge", "unrelated"].includes(mapped.intent)) {
       bound.push({ ...event, orderId: "" });
       continue;
     }
-    if (event.type === "unresolved") {
-      bound.push({ ...event, orderId: "" });
-      continue;
-    }
-    if (!mapped.orderId || !compatibility[mapped.intent]?.has(event.type)) {
+    if (!mapped.orderId || !compatible[mapped.intent]?.has(event.type)) {
       bound.push({
         type: "unresolved",
-        messageIndex: mapped.messageIndex,
+        messageIndex: index,
         reason: mapped.summary || "نوع الحدث لا يطابق دور الرسالة في سياق المحادثة"
       });
       continue;
@@ -159,38 +145,32 @@ export function bindEventsToConversationMap(events, conversationMap) {
       rebound.productIndex = mapped.targetProductIndex;
     }
     bound.push(rebound);
-    if ((mapped.intent === "new_order" && event.type === "start_order") ||
-        (mapped.intent !== "new_order" && event.type !== "set_order_field")) {
-      seenActions.add(mapped.messageIndex);
-    }
   }
+
   for (const mapped of conversationMap?.messages || []) {
     if (["new_order", "add_product", "correct_quantity", "update_order"].includes(mapped.intent) &&
-        !seenActions.has(mapped.messageIndex)) {
+        !processed.has(mapped.messageIndex)) {
       bound.push({
         type: "unresolved",
         messageIndex: mapped.messageIndex,
-        reason: "خريطة السياق حددت إجراءً لكن مرحلة استخراج البيانات لم تنتج حدثًا مطابقًا"
+        reason: "خريطة السياق حددت إجراءً لكن استخراج البيانات لم ينتج حدثًا لهذه الرسالة"
       });
     }
   }
-  // If a start event is missing, do not let later events silently build a partial order.
+
+  // A follow-up cannot create a partial order if its start event was not extracted.
   const started = new Set(bound.filter(event => event.type === "start_order").map(event => event.orderId));
-  for (let i = 0; i < bound.length; i++) {
-    const event = bound[i];
-    if (event.orderId && !started.has(event.orderId) && event.type !== "start_order" &&
-        event.type !== "ignore" && event.type !== "unresolved") {
-      bound[i] = {
+  return bound.map(event => {
+    if (event.orderId && !started.has(event.orderId) &&
+        !["start_order", "ignore", "unresolved"].includes(event.type)) {
+      return {
         type: "unresolved",
         messageIndex: event.messageIndex,
         reason: "تعذر استخراج بداية الطلب؛ تم تعليق الأحداث التابعة له"
       };
     }
-  }
-  return bound;
-}
-
-
+    return event;
+  });
 }
 
 export function formatConversationMap(map) {
@@ -199,19 +179,30 @@ export function formatConversationMap(map) {
 
 export async function analyzeConversationThread({ runModel, thread, extractionPrompt, formatThread }) {
   if (typeof runModel !== "function") throw new Error("نموذج الذكاء غير متاح");
-  const serializedThread = formatThread(thread);
+  const serialized = formatThread(thread);
   const mapOutput = await runModel([
     { role: "system", content: CONVERSATION_MAP_PROMPT },
-    { role: "user", content: "افهم تسلسل المحادثة وصنّف دور كل رسالة دون استخراج بيانات الطلب:\n\n" + serializedThread }
+    { role: "user", content: "افهم تسلسل الرسائل وصنّف دور كل رسالة:\n\n" + serialized }
   ], { temperature: 0.05, max_tokens: 1800 });
-  const conversationMap = validateConversationMap(parseModelObject(mapOutput), thread);
+  const map = validateConversationMap(parseModelObject(mapOutput), thread);
+
   const extractionOutput = await runModel([
     { role: "system", content: extractionPrompt },
-    {
-      role: "user",
-      content: "هذه خريطة السياق التي تحدد علاقة الرسائل بالطلبات. اعتبرها مرجعًا تنظيميًا، لكن لا تقبل أي قيمة إلا بدليل حرفي من رسالة المصدر. إذا تعارضت الخريطة مع نص الرسالة أو لم يكن الربط مؤكدًا، أخرج unresolved بدل التخمين.\n\nخريطة السياق:\n" +
-        formatConversationMap(conversationMap) + "\n\nالمحادثة الأصلية:\n" + serializedThread
+    { role: "user", content:
+      "استخرج الأحداث والحقائق بدليل حرفي. خريطة السياق مرجع للربط فقط، ولا تخمّن أي قيمة. عند التعارض استخدم unresolved.\n\n" +
+      "خريطة السياق:\n" + formatConversationMap(map) + "\n\nالمحادثة الأصلية:\n" + serialized
     }
   ], { temperature: 0.05, max_tokens: 4000 });
-  const parsedEvents = parseModelObject(extractionOutput);\n  const boundEvents = bindEventsToConversationMap(parsedEvents.events, conversationMap);\n  return { conversationMap, eventsOutput: JSON.stringify({ events: boundEvents }) };
+
+  const cleaned = String(extractionOutput || "")
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
+    .trim();
+  let parsed;
+  try { parsed = JSON.parse(cleaned); }
+  catch (_) { throw new Error("تعذر قراءة أحداث استخراج بيانات الطلب بصيغة JSON"); }
+  const events = Array.isArray(parsed) ? parsed : parsed?.events;
+  if (!Array.isArray(events)) throw new Error("استجابة استخراج البيانات لا تحتوي على قائمة أحداث");
+  const rebound = bindEventsToConversationMap(events, map);
+  return { conversationMap: map, eventsOutput: JSON.stringify({ events: rebound }) };
 }
