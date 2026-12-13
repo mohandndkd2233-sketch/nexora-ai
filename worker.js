@@ -614,8 +614,8 @@ function extractConversationalProductEvidence(message) {
     if (partProducts.length === 1) {
       if (!partProducts[0].variant) partProducts[0].variant = getVariant(part);
       if (partProducts[0].unitPrice === null) {
-        const pricePattern = /(?:الواحد|سعر\\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\\s*(?:ب|بـ|بسعر|[:：=])?\\s*(\\d+(?:\\.\\d{1,2})?)/i;
-        const generalPricePattern = /(?:السعر|سعره|سعرها)\\s*[:：=]?\\s*(\\d+(?:\\.\\d{1,2})?)(?:\\s*(?:جنيه|ج\\.م|ج))?/i;
+        const pricePattern = /(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i;
+        const generalPricePattern = /(?:السعر|سعره|سعرها)\s*[:：=]?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:جنيه|ج\.م|ج))?/i;
         const threadPrice = part.match(pricePattern) || part.match(generalPricePattern);
         if (threadPrice) partProducts[0].unitPrice = Number(threadPrice[1]);
       }
