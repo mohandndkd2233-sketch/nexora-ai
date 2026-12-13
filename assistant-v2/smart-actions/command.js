@@ -67,6 +67,14 @@ export function resolveSmartActionCommand(input) {
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
     statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
 
+  const allowedStatuses = targetType === "invoice"
+    ? ["paid", "unpaid", "pending"]
+    : ["new", "processing", "shipped", "delivered"];
+  if (!allowedStatuses.includes(statuses[0])) {
+    return rejected("status_not_supported_for_record_type",
+      targetType === "invoice" ? "حالة الفاتورة غير مدعومة." : "حالة الطلب غير مدعومة.");
+  }
+
   const isAll = /(?:^|\s)كل(?:\s|$)|جميع|كافة/.test(normalized);
   const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"]);
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
