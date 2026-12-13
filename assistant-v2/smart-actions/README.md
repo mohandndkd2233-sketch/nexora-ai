@@ -4,7 +4,7 @@ This first milestone is a deterministic command resolver only. It does not conne
 
 ## Supported scope
 
-- Order and invoice status changes only.
+- Order and invoice status changes only. Invoice statuses are limited to paid/unpaid/pending; order statuses are limited to new/processing/shipped/delivered.
 - Target status must match exactly one allow-listed status.
 - Target must be one named customer or an explicitly bounded collection (for example, all invoices).
 - Optional exact customer, governorate and current-status filters are represented in the proposal.
