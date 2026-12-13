@@ -134,8 +134,8 @@ test("human review gate rejects missing customer, item and fee confirmations", (
 
 test("multi-sender conversation requires an explicit conversation review", () => {
   const parsed = parseWhatsAppText(
-    "[13/12/2026, 10:00] Customer: الاسم: سارة\\n" +
-    "[13/12/2026, 10:01] Store: المنتج: قميص\\n" +
+    "[13/12/2026, 10:00] Customer: الاسم: سارة\n" +
+    "[13/12/2026, 10:01] Store: المنتج: قميص\n" +
     "[13/12/2026, 10:02] Customer: الكمية: 2"
   );
   const baseReview = {
