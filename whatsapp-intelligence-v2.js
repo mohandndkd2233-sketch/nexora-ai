@@ -181,6 +181,10 @@ function valueSupported(value, evidence) {
   const e = normalizeArabic(evidence);
   if (!v || !e) return false;
   if (e.includes(v)) return true;
+  const articleVariants = [v];
+  if (v.startsWith("ال") && v.length > 3) articleVariants.push(v.slice(2));
+  else if (v.length > 3) articleVariants.push("ال" + v);
+  if (articleVariants.some(candidate => e.includes(candidate))) return true;
   const quantityWords = { "واحد":"1", "واحدة":"1", "اتنين":"2", "اثنين":"2", "ثلاثة":"3", "تلاتة":"3" };
   if (quantityWords[v]) return e.includes(v);
   const reverseQuantityWords = {
