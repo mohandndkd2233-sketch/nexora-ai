@@ -182,7 +182,7 @@ test("strips identity, pricing and catalog fields even if provider adds them", a
             }],
             unresolved: []
           })
-        }
+        }]
       }
     }]
   };
