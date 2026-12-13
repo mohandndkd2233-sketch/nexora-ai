@@ -1,4 +1,4 @@
-import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents } from "./whatsapp-intelligence-v2.js";
+import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents, deduplicateOrdersBySource } from "./whatsapp-intelligence-v2.js";
 
 
 // =====================================
@@ -1165,7 +1165,9 @@ export default {
           }, 502);
         }
 
-        const orders = v2Orders.map(order => {
+        const finalDeduplication = deduplicateOrdersBySource(v2Orders);
+        v2ReviewItems.push(...finalDeduplication.reviewItems);
+        const orders = finalDeduplication.orders.map(order => {
           const normalized = normalizeOrder({
             ...order,
             note: order.note || ""
