@@ -543,3 +543,56 @@ test("deterministically applies a quantity correction only when the order has on
   assert.equal(reduced.orders[0].products[0].quantity,1);
   assert.equal(reduced.reviewItems.length,0);
 });
+
+
+test("replaces malformed model add-product events with grounded source extraction", () => {
+  const thread = { messages: [
+    { messageIndex:0, text:"عايز 2 من اختبار سعر القطعة 100 جنيه والشحن 40" },
+    { messageIndex:1, text:"ضيف كمان واحدة اختبار لون أزرق مقاس XL على نفس طلبي الأول، السعر لسه هحدده" }
+  ]};
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1"},
+    {messageIndex:1,intent:"ambiguous"}
+  ]},thread);
+  const events = [{
+    type:"start_order",orderId:"o1",messageIndex:0,customer:{},
+    product:{
+      name:{value:"اختبار",evidence:"2 من اختبار"},
+      quantity:{value:2,evidence:"2 من اختبار"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"",evidence:""}
+    }
+  }, {
+    type:"add_product",orderId:"o1",messageIndex:1,
+    product:{
+      name:{value:"اختبار",evidence:"اختبار"},
+      quantity:{value:1,evidence:"واحدة"},
+      unitPrice:{value:100,evidence:"سعر القطعة 100"},
+      variant:{value:"أزرق XL",evidence:"أزرق XL"}
+    }
+  }];
+  const augmented = augmentEventsWithDeterministicFollowups(events,thread,map);
+  const rebound = bindEventsToConversationMap(augmented,map);
+  const reduced = reduceThreadEvents(rebound,thread);
+  assert.equal(reduced.orders[0].products.length,2);
+  assert.equal(reduced.orders[0].products[1].quantity,1);
+  assert.equal(reduced.orders[0].products[1].unitPrice,null);
+  assert.match(reduced.orders[0].products[1].variant,/ازرق/);
+  assert.equal(reduced.rejectedEvents.length,0);
+});
+
+test("final order validation flags unknown shipping, discount, and added-item price", () => {
+  const result = validateFinalOrder({
+    customerName:"محمد",
+    phones:["01234567890"],
+    governorate:"الإسكندرية",
+    address:"سيدي بشر",
+    products:[{name:"اختبار الصورة",quantity:1,unitPrice:80},{name:"اختبار",quantity:1,unitPrice:null}],
+    shipping:null,
+    discount:null,
+    sourceTotal:null
+  });
+  assert.ok(result.missingFields.includes("shipping"));
+  assert.ok(result.missingFields.includes("discount"));
+  assert.ok(result.missingFields.includes("products[1].unitPrice"));
+});
