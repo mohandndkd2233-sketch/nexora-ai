@@ -220,7 +220,7 @@ test("synthetic end-to-end path keeps parser, Gemini suggestions and human revie
     "المحافظة: القاهرة",
     "العنوان: شارع تجريبي",
     "2 × قميص"
-  ].join("\\n");
+  ].join("\n");
 
   const parsed = parseWhatsAppText(input);
   assert.equal(parsed.orders.length, 1);
