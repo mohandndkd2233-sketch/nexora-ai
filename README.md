@@ -1,4 +1,6 @@
 # NEXORA AI
+
+> **Retirement notice (13 Dec 2026):** The legacy AI Worker implementation, WhatsApp parser, tests, and Wrangler entry point are removed on branch `cleanup/remove-legacy-ai-engine`. Do not deploy the legacy Worker from older commits. The existing Cloudflare Worker deployment has not been deleted by this GitHub change. The storefront source remains untouched. The replacement assistant will be designed and built separately.
 ## Intelligent Business Operating System
 
 NEXORA AI is an Arabic-first, responsive web operating system for Egyptian merchants. It combines order and inventory management, invoices, finance, customer intelligence, a public storefront, and AI-assisted business operations.
@@ -17,11 +19,11 @@ NEXORA AI is an Arabic-first, responsive web operating system for Egyptian merch
 - Reports and analytics.
 - Customer order links and public storefront checkout.
 - Separate owner control center for merchant approvals.
-- AI order extraction and a read-only Business Brain foundation.
-- Help & Support chat foundation; final production test and knowledge base remain.
+- Legacy AI assistant source is retired on the cleanup branch; replacement implementation has not started.
+- Help & Support knowledge base, diagnostics, support tickets and feedback; no AI chat.
 
 ### Final delivery focus
-1. Complete the **NEXORA Smart Assistant**: Business Brain, WhatsApp Intelligence, Smart Actions, Profit Guardian, Order Guardian, Smart Inventory, Customer Intelligence/Memory, Governorate Intelligence, Smart Forecast, Daily Briefing and Automation Center.
+1. Design and build a new, focused **NEXORA Smart Assistant** from a clean implementation; do not restore the retired Worker or parser.
 2. Complete **Help & Support**: grounded FAQ, step-by-step Arabic support, safe diagnostics and escalation.
 
 ### Canonical project documents
