@@ -171,8 +171,13 @@ function stripWhatsAppExportMetadata(input) {
   let currentGroup = null;
   let foundHeader = false;
 
-  const isSystemOrAcknowledgement = body =>
-    /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام|شكرا|شكرًا|شكراً|👍|👌|✅)[.!؟\s]*$/i.test(String(body || "").trim());
+  const isSystemOrAcknowledgement = body => {
+    const normalized = normalizeArabicText(body)
+      .replace(/[.,،؛:!?؟]+/g, " ")
+      .replace(/\\s+/g, " ")
+      .trim();
+    return /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام(?:\\s+(?:شكرا|متشكرين?|خلي الطلب زي ما هو))*|شكرا(?:\\s+جزيلا)?|👍|👌|✅)$/i.test(normalized);
+  };
 
   const isClearContinuation = body =>
     /^(?:وبالمناسبة|وبالنسبة|استكمال|تكملة|تعديل على الطلب|تصحيح الطلب|رقم العميل\s*[:：]|رقم الهاتف(?:\s+البديل)?\s*[:：]|العنوان\s*[:：]|المحافظة\s*[:：]|الاسم\s*[:：]|اسم العميل\s*[:：])/i.test(String(body || "").trim());
@@ -217,7 +222,13 @@ function stripWhatsAppExportMetadata(input) {
     } else if (!foundHeader) {
       if (rawLine.trim()) preamble.push(rawLine);
     } else if (rawLine.trim() && currentGroup) {
-      currentGroup.messages.push(rawLine);
+      // Lines below a WhatsApp timestamp belong to the same exported message.
+      // Keep them in that message so customer identity/address fields are not
+      // split away from the order event and message indexes stay trustworthy.
+      const lastMessageIndex = currentGroup.messages.length - 1;
+      if (lastMessageIndex >= 0) {
+        currentGroup.messages[lastMessageIndex] += "\\n" + rawLine.trim();
+      }
     }
   }
 
