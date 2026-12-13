@@ -1148,7 +1148,11 @@ export default {
             if (!output.trim()) throw new Error("نموذج الفهم رجع استجابة فارغة للمجموعة " + group.groupId);
             const events = parseEventResponse(output);
             const reduced = reduceThreadEvents(events, thread);
-            v2Orders.push(...reduced.orders);
+            v2Orders.push(...reduced.orders.map(order => ({
+              ...order,
+              senderLabel: group.senderLabel || "",
+              sourceGroupId: group.groupId
+            })));
             v2ReviewItems.push(...reduced.reviewItems.map(item => ({ ...item, groupId: group.groupId, senderLabel: group.senderLabel || "" })));
             v2RejectedEvents.push(...reduced.rejectedEvents.map(item => ({ ...item, groupId: group.groupId })));
           }
@@ -1172,7 +1176,7 @@ export default {
             sourceEvidence: order.products?.[index]?.evidence || {}
           }));
           const validationWarnings = [];
-          if (v2ReviewItems.some(item => item.groupId && item.senderLabel === order.senderLabel)) {
+          if (v2ReviewItems.some(item => item.groupId === order.sourceGroupId)) {
             validationWarnings.push("توجد رسالة متابعة في هذه المحادثة لم يمكن ربطها بأمان بطلب محدد.");
           }
           if (v2RejectedEvents.length) {
