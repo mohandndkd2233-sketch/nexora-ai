@@ -611,8 +611,14 @@ function extractConversationalProductEvidence(message) {
     // A separate variant line can be safely attached only when the thread has
     // exactly one identified product. With multiple products, keep variants local
     // to the purchase line so one item's color/size cannot leak to another.
-    if (partProducts.length === 1 && !partProducts[0].variant) {
-      partProducts[0].variant = getVariant(part);
+    if (partProducts.length === 1) {
+      if (!partProducts[0].variant) partProducts[0].variant = getVariant(part);
+      if (partProducts[0].unitPrice === null) {
+        const pricePattern = /(?:الواحد|سعر\\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\\s*(?:ب|بـ|بسعر|[:：=])?\\s*(\\d+(?:\\.\\d{1,2})?)/i;
+        const generalPricePattern = /(?:السعر|سعره|سعرها)\\s*[:：=]?\\s*(\\d+(?:\\.\\d{1,2})?)(?:\\s*(?:جنيه|ج\\.م|ج))?/i;
+        const threadPrice = part.match(pricePattern) || part.match(generalPricePattern);
+        if (threadPrice) partProducts[0].unitPrice = Number(threadPrice[1]);
+      }
     }
     products.push(...partProducts);
   }
@@ -1602,12 +1608,12 @@ export default {
           if (correctionEvidence.correctedQuantity !== null && groupOrders.length > 1) {
             const phoneKey = order => (Array.isArray(order?.phones) ? order.phones : [])
               .map(normalizeEgyptianPhone).filter(Boolean).sort().join("|");
-            const productKeys = groupOrders.map(order => (Array.isArray(order?.products) ? order.products : [])
-              .map(product => normalizeArabicText(product?.name || "") + "::" + normalizeArabicText(product?.variant || ""))
-              .filter(key => !key.startsWith("::")).sort().join("|"));
             const phones = [...new Set(groupOrders.map(phoneKey).filter(Boolean))];
-            const uniqueProducts = [...new Set(productKeys.filter(Boolean))];
-            if (phones.length === 1 && uniqueProducts.length === 1) {
+            const singleProductOrders = groupOrders.every(order =>
+              Array.isArray(order?.products) && order.products.length === 1
+            );
+            const oneExplicitSourceProduct = correctionEvidence.products.length === 1;
+            if (phones.length === 1 && singleProductOrders && oneExplicitSourceProduct) {
               groupOrders = [groupOrders[0]];
             }
           }
