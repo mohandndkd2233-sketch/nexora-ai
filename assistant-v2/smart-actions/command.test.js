@@ -55,3 +55,28 @@ test("does not turn a proposal into an executable command", () => {
   assert.equal(result.requiresPersistenceVerification, true);
   assert.equal(result.requiresAuditLog, true);
 });
+
+test("distinguishes unpaid from paid status", () => {
+  const result = resolveSmartActionCommand("حوّل كل الفواتير إلى غير مدفوعة");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.targetStatus, "unpaid");
+});
+
+test("does not confuse western governorate names with cancellation", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات في محافظة الغربية إلى تم الشحن");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.filters.governorateExact, "الغربية");
+});
+
+test("extracts governorate without swallowing target status", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات في محافظة القاهرة إلى تم الشحن");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.filters.governorateExact, "القاهرة");
+  assert.equal(result.targetStatus, "shipped");
+});
+
+test("extracts explicit current status filter", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات من حالة جديد إلى تم الشحن");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.filters.currentStatus, "new");
+});
