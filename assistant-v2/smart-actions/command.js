@@ -59,7 +59,7 @@ export function resolveSmartActionCommand(input) {
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
     statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
 
-  const isAll = /\bكل\b|جميع|كافة/.test(normalized);
+  const isAll = /(?:^|\\s)كل(?:\\s|$)|جميع|كافة/.test(normalized);
   const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"]);
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
