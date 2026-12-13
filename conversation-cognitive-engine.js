@@ -308,12 +308,16 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
     }
   }
 
-  // If deterministic recovery supplied an event for a message, discard a model "unresolved" placeholder for that same message.
-  const recoveredIndexes = new Set(result.filter(event =>
-    ["add_product","correct_quantity","set_order_field"].includes(event.type) && event._deterministic === true
-  ).map(event => Number(event.messageIndex)));
-  return result.filter(event => !(event.type === "unresolved" &&
-    result.some(other => Number(other.messageIndex) === Number(event.messageIndex) && other.type !== "unresolved")));
+  // Discard an unresolved placeholder only when the exact expected action was recovered.
+  const requiredEvent = { add_product:"add_product", correct_quantity:"correct_quantity", update_order:"set_order_field", new_order:"start_order" };
+  return result.filter(event => {
+    if (event.type !== "unresolved") return true;
+    const mappedItem = mapped.get(Number(event.messageIndex));
+    const expected = requiredEvent[mappedItem?.intent];
+    return !expected || !result.some(other =>
+      Number(other.messageIndex) === Number(event.messageIndex) && other.type === expected
+    );
+  });
 }
 
 export async function analyzeConversationThread({ runModel, thread, extractionPrompt, formatThread }) {
