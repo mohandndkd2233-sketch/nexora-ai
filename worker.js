@@ -174,9 +174,9 @@ function stripWhatsAppExportMetadata(input) {
   const isSystemOrAcknowledgement = body => {
     const normalized = normalizeArabicText(body)
       .replace(/[.,،؛:!?؟]+/g, " ")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
-    return /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام(?:\\s+(?:شكرا|متشكرين?|خلي الطلب زي ما هو))*|شكرا(?:\\s+جزيلا)?|👍|👌|✅)$/i.test(normalized);
+    return /^(?:messages and calls are end-to-end encrypted|الرسائل والمكالمات مشفرة|تم إنشاء المجموعة|أنشأ المجموعة|انضم إلى المجموعة|غادر المجموعة|غيّر موضوع المجموعة|تم|تمام(?:\s+(?:شكرا|متشكرين?|خلي الطلب زي ما هو))*|شكرا(?:\s+جزيلا)?|👍|👌|✅)$/i.test(normalized);
   };
 
   const isClearContinuation = body =>
@@ -227,7 +227,7 @@ function stripWhatsAppExportMetadata(input) {
       // split away from the order event and message indexes stay trustworthy.
       const lastMessageIndex = currentGroup.messages.length - 1;
       if (lastMessageIndex >= 0) {
-        currentGroup.messages[lastMessageIndex] += "\\n" + rawLine.trim();
+        currentGroup.messages[lastMessageIndex] += "\n" + rawLine.trim();
       }
     }
   }
