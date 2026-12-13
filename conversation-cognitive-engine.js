@@ -96,7 +96,7 @@ export function validateConversationMap(raw, thread) {
   });
   // Deterministic Arabic follow-up binding: only attach to a single, clearly preceding order.
   for (const item of normalized) {
-    if (item.intent !== "ambiguous") continue;
+    if (!["ambiguous", "new_order", "unrelated"].includes(item.intent)) continue;
     const text = String(thread?.messages?.[item.messageIndex]?.text || "");
     const priorOrders = normalized.filter(candidate =>
       candidate.intent === "new_order" && candidate.messageIndex < item.messageIndex
@@ -105,7 +105,8 @@ export function validateConversationMap(raw, thread) {
     if (uniquePrior.length !== 1) continue;
     const target = uniquePrior[0].orderId;
     if (/(?:ضيف|اضيف|أضيف|زود|زوّد)(?:\s+كمان)?/.test(text) &&
-        /(?:واحد|واحدة|قطعة|\d+).+/.test(text)) {
+        /(?:واحد|واحدة|قطعة|\d+).+/.test(text) &&
+        !/(?:طلب جديد|طلب تاني مستقل)/.test(text)) {
       item.intent = "add_product";
       item.orderId = target;
       item.summary = "إضافة صنف مرتبطة بالطلب السابق الوحيد";
