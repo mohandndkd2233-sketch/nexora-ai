@@ -194,18 +194,18 @@ function stripWhatsAppExportMetadata(input) {
         continue;
       }
 
-      // Each timestamped message is a separate unit by default. Only explicit
-      // continuation language may be attached to the previous message by the
-      // same sender. This prevents a sender who forwards many orders from
-      // having all customers merged into one AI extraction request.
+      // Preserve the complete chronological thread for each sender.
+      // The model must distinguish separate orders from additions/corrections;
+      // splitting every timestamp here destroys the context needed to do that.
       const previous = lastGroupBySender.get(senderKey);
-      if (previous && isClearContinuation(body)) {
+      if (previous) {
         previous.messages.push(body);
         metadata.continuationMessagesCount++;
         currentGroup = previous;
       } else {
         currentGroup = {
-          groupId: "message-" + metadata.messageHeadersCount,
+          groupId: "sender-" + (senderKeys.size || metadata.messageHeadersCount),
+          senderLabel: sender,
           messages: [body]
         };
         groups.push(currentGroup);
@@ -223,7 +223,8 @@ function stripWhatsAppExportMetadata(input) {
   const normalizedGroups = foundHeader
     ? groups.map(group => ({
         groupId: group.groupId,
-        message: group.messages.join("\n").trim()
+        senderLabel: group.senderLabel || "",
+        message: group.messages.map((item, index) => "[رسالة " + (index + 1) + "]\n" + item).join("\n\n").trim()
       })).filter(group => group.message)
     : [{ groupId: "message-1", message: normalizedInput.trim() }];
 
@@ -578,16 +579,20 @@ function applyStructuredOrderEvidence(order, message) {
   // In structured order templates, deterministic evidence wins over model guesses.
   // Never turn packaging or a variant into a product, and never infer freight/discount
   // from a difference between the source total and the merchandise equation.
-  result.products = evidence.products.map(product => {
-    const existing = Array.isArray(order.products) ? order.products : [];
-    const modelProduct = existing.find(item =>
-      item && normalizeArabicText(item.name) === normalizeArabicText(product.name)
-    );
-    return { ...(modelProduct || {}), ...product };
-  });
-  result.shipping = evidence.shipping;
-  result.discount = evidence.discount;
-  result.sourceTotal = evidence.sourceTotal;
+  if (evidence.products.length) {
+    result.products = evidence.products.map(product => {
+      const existing = Array.isArray(order.products) ? order.products : [];
+      const modelProduct = existing.find(item =>
+        item && normalizeArabicText(item.name) === normalizeArabicText(product.name)
+      );
+      return { ...(modelProduct || {}), ...product };
+    });
+  }
+  // A missing value in one message must not erase an explicit value
+  // supplied in another message from the same sender thread.
+  if (evidence.shipping !== null) result.shipping = evidence.shipping;
+  if (evidence.discount !== null) result.discount = evidence.discount;
+  if (evidence.sourceTotal !== null) result.sourceTotal = evidence.sourceTotal;
   if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
   return result;
 }
@@ -993,7 +998,7 @@ export default {
         }, 400);
       }
 
-      let sourceMetadata = { hasWhatsAppHeaders:false, messageHeadersCount:0, uniqueSenderCount:0, senderPhoneHeadersCount:0, timestampHeadersCount:0 };
+      let sourceMetadata = { hasWhatsAppHeaders:false, messageHeadersCount:0, uniqueSenderCount:0, senderPhoneHeadersCount:0, timestampHeadersCount:0, ignoredNonOrderMessagesCount:0, continuationMessagesCount:0 };
       let analysisGroups = [];
       if (mode === "orders") {
         const separated = stripWhatsAppExportMetadata(message);
@@ -1453,7 +1458,7 @@ export default {
                   { role: "system", content: systemPrompt },
                   {
                     role: "user",
-                    content: "حلل هذه المجموعة وحدها. لا تستخدم أي بيانات من مجموعة أخرى. الرسائل التالية من نفس المتحدث في التصدير، وقد تكون الرسائل اللاحقة استكمالًا للطلب السابق أو طلبًا آخر. لا تستخدم هوية المتحدث كاسم أو هاتف للعميل.\n\n" + groupMessage
+                    content: "حلل سجل رسائل هذا المرسل كاملًا وبالترتيب الزمني، ولا تستخدم أي بيانات من مرسل آخر. هذه الرسائل قد تحتوي على طلب واحد موزع على عدة رسائل، أو عدة طلبات مستقلة من العميل نفسه. أخرج طلبًا مستقلًا لكل طلب واضح فقط. ادمج الإضافة في الطلب السابق فقط عند وجود إحالة واضحة مثل (زودلي/كمان/نفس الطلب/خليه مع الأول)، وطبّق التصحيح اللاحق على الحقل المقصود في الطلب السابق فقط (مثل واحد بدل اثنين). رسائل التأكيد والشكر مثل (تمام، خليه زي ما هو، متشكرين) ليست طلبات جديدة ولا تنشئ منتجًا. لا تعتبر كل رسالة طلبًا مستقلًا. لا تستخدم اسم المرسل الظاهر في رأس واتساب كاسم العميل أو رقم هاتفه؛ بيانات العميل لا تؤخذ إلا من متن الرسائل. لا تستنتج سعرًا من الكتالوج ولا تستبدل سعر العميل بسعر الكتالوج. لا تخمّن الشحن أو الخصم أو الإجمالي؛ اترك غير المذكور فارغًا. إذا تعذر ربط رسالة بطلب محدد، اذكرها كملاحظة مراجعة ولا تنشئ طلبًا جديدًا منها.\n\n" + groupMessage
                   }
                 ],
                 temperature: 0.1,
