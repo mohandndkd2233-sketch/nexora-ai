@@ -82,7 +82,7 @@ export default {
     }
 
     const auth = await verifyActiveMerchant(request, env);
-    if (!auth.ok) return send(request, env, { ok: false, error: auth.error }, auth.status);
+    if (!auth.ok) return send(request, env, { ok: false, error: auth.error, ...(auth.diagnostic ? { diagnostic: auth.diagnostic } : {}) }, auth.status);
 
     const size = Number(request.headers.get("content-length") || 0);
     if (size > 200000) return send(request, env, { ok: false, error: "payload_too_large" }, 413);
