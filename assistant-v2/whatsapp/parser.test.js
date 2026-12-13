@@ -13,17 +13,29 @@ test("isolates WhatsApp export sender and timestamp metadata from customer field
   assert.equal(result.orders[0].customer.customerName, "سارة");
   assert.notEqual(result.orders[0].customer.customerName, "Ahmed");
   assert.equal(result.orders[0].metadata.senderIsExportMetadata, true);
-  assert.equal(result.summary.metadataLinesExcluded, 4);
+  assert.equal(result.summary.exportHeaderLinesIsolated, 4);
 });
 
-test("separates consecutive sender groups", () => {
+test("keeps one exported conversation together when sender changes", () => {
   const result = parseWhatsAppText(
-    "[13/12/2026, 10:00] Ahmed: المنتج: قميص\n" +
-    "[13/12/2026, 10:01] Sara: المنتج: فستان"
+    "[13/12/2026, 10:00] Customer: الاسم: سارة\n" +
+    "[13/12/2026, 10:01] Store: المنتج: فستان\n" +
+    "[13/12/2026, 10:02] Customer: الكمية: 2"
+  );
+  assert.equal(result.orders.length, 1);
+  assert.deepEqual(result.orders[0].sourceSenders, ["Customer", "Store"]);
+  assert.equal(result.orders[0].sourceSender, null);
+  assert.equal(result.orders[0].metadata.conversationReviewRequired, true);
+  assert.ok(result.orders[0].unresolved.some(item => item.reason === "multiple_export_senders_require_human_review"));
+});
+
+test("splits only when an explicit new-order marker appears", () => {
+  const result = parseWhatsAppText(
+    "[13/12/2026, 10:00] Customer: المنتج: قميص\n" +
+    "[13/12/2026, 10:01] Store: طلب جديد\n" +
+    "[13/12/2026, 10:02] Customer: المنتج: فستان"
   );
   assert.equal(result.orders.length, 2);
-  assert.equal(result.orders[0].sourceSender, "Ahmed");
-  assert.equal(result.orders[1].sourceSender, "Sara");
 });
 
 test("keeps unknown product catalog match empty and marks review", () => {
