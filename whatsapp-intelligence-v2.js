@@ -190,8 +190,7 @@ export function validateEvents(events, thread) {
       }
     }
     if (event.type === "correct_quantity") {
-      const q = fieldValue({ quantity: event.value }, "quantity");
-      if (!evidenceExists(message, event.evidence) || !valueSupported(q.value, event.evidence)) ok = false;
+      if (!evidenceExists(message, event.evidence) || !valueSupported(event.value, event.evidence)) ok = false;
     }
     if (event.type === "set_order_field") {
       if (!["customerName","phones","governorate","address","shipping","discount","sourceTotal"].includes(event.field)) ok = false;
