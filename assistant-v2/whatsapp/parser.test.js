@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseWhatsAppText } from "./parser.js";
+
+test("isolates WhatsApp export sender and timestamp metadata from customer fields", () => {
+  const result = parseWhatsAppText(
+    "[13/12/2026, 10:00] Ahmed: الاسم: سارة\n" +
+    "[13/12/2026, 10:01] Ahmed: رقم الموبايل: 01012345678\n" +
+    "[13/12/2026, 10:02] Ahmed: المنتج: قميص\n" +
+    "[13/12/2026, 10:03] Ahmed: الكمية: 2"
+  );
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].customer.customerName, "سارة");
+  assert.notEqual(result.orders[0].customer.customerName, "Ahmed");
+  assert.equal(result.orders[0].metadata.senderIsExportMetadata, true);
+  assert.equal(result.summary.metadataLinesExcluded, 4);
+});
+
+test("separates consecutive sender groups", () => {
+  const result = parseWhatsAppText(
+    "[13/12/2026, 10:00] Ahmed: المنتج: قميص\n" +
+    "[13/12/2026, 10:01] Sara: المنتج: فستان"
+  );
+  assert.equal(result.orders.length, 2);
+  assert.equal(result.orders[0].sourceSender, "Ahmed");
+  assert.equal(result.orders[1].sourceSender, "Sara");
+});
+
+test("keeps unknown product catalog match empty and marks review", () => {
+  const result = parseWhatsAppText("المنتج: منتج غير موجود\nالكمية: 3");
+  const item = result.orders[0].items[0];
+  assert.equal(item.name, "منتج غير موجود");
+  assert.equal(item.catalogMatch, null);
+  assert.equal(item.reviewRequired, true);
+});
+
+test("does not invent missing customer fields, quantity, price, shipping or discount", () => {
+  const result = parseWhatsAppText("المنتج: حقيبة");
+  const order = result.orders[0];
+  assert.equal(order.items[0].quantity, null);
+  assert.equal(order.customer.phone, null);
+  assert.equal(order.shipping, null);
+  assert.equal(order.discount, null);
+  assert.equal(result.summary.guessedFields, 0);
+  assert.ok(order.unresolved.some(item => item.field === "phone"));
+});
+
+test("parses explicit quantity and item syntax only", () => {
+  const result = parseWhatsAppText("2 × قميص أزرق");
+  assert.deepEqual(
+    { name: result.orders[0].items[0].name, quantity: result.orders[0].items[0].quantity },
+    { name: "قميص أزرق", quantity: 2 }
+  );
+});
+
+test("Arabic-Indic digits are normalized for explicitly labelled quantity", () => {
+  const result = parseWhatsAppText("المنتج: حذاء\nالكمية: ٣");
+  assert.equal(result.orders[0].items[0].quantity, 3);
+});
+
+test("never turns sender metadata into customer identity", () => {
+  const result = parseWhatsAppText("[13/12/2026, 10:00] Customer One: عايز أطلب");
+  assert.equal(result.orders[0].customer.customerName, null);
+  assert.equal(result.orders[0].sourceSender, "Customer One");
+});
