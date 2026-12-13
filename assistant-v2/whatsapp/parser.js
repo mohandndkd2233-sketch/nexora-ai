@@ -144,8 +144,8 @@ function makeOrder(sender, messages, groupIndex) {
     }
   };
 
-  const pendingItemNames = [];
-  let pendingQuantity = null;
+  const pendingItems = [];
+  let lastUnquantifiedItem = null;
 
   for (const message of messages) {
     const text = message.text;
@@ -196,30 +196,21 @@ function makeOrder(sender, messages, groupIndex) {
     if (explicitItem) order.items.push(explicitItem);
   }
 
-  if (pendingItemNames.length) {
-    for (const item of pendingItemNames) {
-      if (pendingQuantity && Number.isInteger(pendingQuantity) && pendingQuantity > 0 && pendingQuantity <= 999) {
-        order.items.push({
-          name: item.name,
-          quantity: pendingQuantity,
-          catalogMatch: null,
-          evidence: item.evidence,
-          lineIndex: item.lineIndex,
-          reviewRequired: true,
-          reviewReason: "catalog_match_not_performed"
-        });
-      } else {
-        order.items.push({
-          name: item.name,
-          quantity: null,
-          catalogMatch: null,
-          evidence: item.evidence,
-          lineIndex: item.lineIndex,
-          reviewRequired: true,
-          reviewReason: "quantity_missing_or_ambiguous"
-        });
-        order.unresolved.push({ field: "quantity", reason: "quantity_missing_for_product", evidence: item.evidence });
-      }
+  for (const item of pendingItems) {
+    order.items.push({
+      name: item.name,
+      quantity: item.quantity,
+      catalogMatch: null,
+      evidence: item.evidence,
+      quantityEvidence: item.quantityEvidence || null,
+      lineIndex: item.lineIndex,
+      reviewRequired: true,
+      reviewReason: item.quantity === null
+        ? "quantity_missing_or_ambiguous"
+        : "catalog_match_not_performed"
+    });
+    if (item.quantity === null) {
+      order.unresolved.push({ field: "quantity", reason: "quantity_missing_for_product", evidence: item.evidence });
     }
   }
 
