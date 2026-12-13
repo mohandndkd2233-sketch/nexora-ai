@@ -371,7 +371,8 @@ test("creates the order before applying same-message fields even if model event 
 
 import {
   analyzeConversationThread,
-  validateConversationMap
+  validateConversationMap,
+  bindEventsToConversationMap
 } from "../conversation-cognitive-engine.js";
 
 test("conversation map keeps follow-ups attached to a known order and marks unknown targets ambiguous", () => {
@@ -410,4 +411,47 @@ test("cognitive orchestrator performs context mapping before evidence extraction
   assert.match(calls[1].messages[1].content,/خريطة السياق/);
   assert.equal(result.conversationMap.messages[1].orderId,"o1");
   assert.match(result.eventsOutput,/"events"/);
+});
+
+
+test("canonical context IDs override model event IDs and block ambiguous follow-ups", () => {
+  const thread = { messages: [{text:"طلب أول"},{text:"طلب مستقل"},{text:"زود نفس الطلب"}] };
+  const map = validateConversationMap({messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o8"},
+    {messageIndex:1,intent:"new_order",orderId:"o3"},
+    {messageIndex:2,intent:"add_product",orderId:"o8"}
+  ]},thread);
+  assert.deepEqual(map.orders.map(order=>order.orderId),["o1","o2"]);
+  const events = bindEventsToConversationMap([
+    {type:"start_order",orderId:"garbage",messageIndex:0,customer:{},product:null},
+    {type:"start_order",orderId:"wrong",messageIndex:1,customer:{},product:null},
+    {type:"add_product",orderId:"wrong",messageIndex:2,product:{name:{value:"اختبار",evidence:"اختبار"}}}
+  ],map);
+  assert.equal(events[0].orderId,"o1");
+  assert.equal(events[1].orderId,"o2");
+  assert.equal(events[2].orderId,"o1");
+});
+
+test("ambiguous map messages cannot be turned into orders by the extraction model", () => {
+  const map = {messages:[
+    {messageIndex:0,intent:"ambiguous",orderId:"",targetProductIndex:null,summary:"مرجع غير واضح"}
+  ],orders:[]};
+  const events = bindEventsToConversationMap([
+    {type:"start_order",orderId:"o1",messageIndex:0,customer:{},product:null}
+  ],map);
+  assert.equal(events[0].type,"unresolved");
+  assert.equal(events[0].orderId,undefined);
+});
+
+test("missing start event suspends all dependent events", () => {
+  const map = {messages:[
+    {messageIndex:0,intent:"new_order",orderId:"o1",targetProductIndex:null,summary:"بداية"},
+    {messageIndex:1,intent:"add_product",orderId:"o1",targetProductIndex:null,summary:"إضافة"}
+  ],orders:[{orderId:"o1",startMessageIndex:0,messageIndexes:[0,1]}]};
+  const events = bindEventsToConversationMap([
+    {type:"add_product",orderId:"o77",messageIndex:1,product:{name:{value:"اختبار",evidence:"اختبار"}}}
+  ],map);
+  assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===0));
+  assert.ok(events.some(event=>event.type==="unresolved" && event.messageIndex===1));
+  assert.ok(!events.some(event=>event.type==="add_product"));
 });
