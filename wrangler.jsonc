@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "nexora-ai-engine",
+  "name": "nexora-ai-engine-test",
   "main": "worker.js",
   "compatibility_date": "2026-12-03",
   "ai": {
@@ -11,5 +11,5 @@
       "binding": "STORE_API",
       "service": "nexora-store-api"
     }
-  ]
+  }
 }
