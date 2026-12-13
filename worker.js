@@ -145,7 +145,7 @@ function normalizeWhatsAppDigits(value) {
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
 }
 
-function stripWhatsAppExportMetadata(input) {
+export function stripWhatsAppExportMetadata(input) {
   const original = String(input || "");
   const normalizedInput = normalizeWhatsAppDigits(original)
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
