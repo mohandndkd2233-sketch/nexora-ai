@@ -566,6 +566,54 @@ function extractStructuredOrderEvidence(message) {
   };
 }
 
+function extractConversationalProductEvidence(message) {
+  const source = normalizeWhatsAppDigits(String(message || ""))
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  const messages = source.split(/\[رسالة\s+\d+\]\s*/i).filter(Boolean);
+  const products = [];
+  const normalizeName = value => normalizeArabicText(String(value || "")
+    .replace(/[،,؛;].*$/, "")
+    .replace(/\b(?:الواحد|سعر|بسعر|لون|مقاس|المقاس|اللون)\b.*$/i, "")
+    .replace(/^(?:من|عدد)\s+/i, "")
+    .replace(/\s+/g, " ").trim());
+  for (const part of messages) {
+    const lines = part.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    for (const line of lines) {
+      const re = /(?:عايز(?:ة)?(?:\s+أطلب)?|اريد|أريد|اطلب|أطلب|زودلي|زود(?:لي)?|ضيفلي|ضيف(?:لي)?|أضيف(?:لي)?)\s*(?:(\d+|واحد|واحدة)\s*)?(?:من\s+)?([^،,\n]+?)(?=\s*[،,]|$)/giu;
+      let match;
+      while ((match = re.exec(line)) !== null) {
+        let quantityText = String(match[1] || "").trim();
+        let quantity = /^\d+$/.test(quantityText) ? Number(quantityText) :
+          /^(?:واحد|واحدة)$/.test(quantityText) ? 1 : null;
+        let rawName = String(match[2] || "").trim();
+        rawName = rawName.replace(/^(?:أطلب|اطلب)\s+/i, "");
+        const colorMatch = rawName.match(/(?:لون)\s*(أسود|اسود|أبيض|ابيض|أحمر|احمر|أزرق|ازرق|أخضر|اخضر|كحلي|زيتي|بيج|رمادي|بني)/i);
+        const sizeMatch = rawName.match(/(?:مقاس)\s*(XXL|XL|L|M|S|إكس\s*لارج|اكس\s*لارج|لارج|ميديم|سمول)/i);
+        const variant = [
+          colorMatch ? "لون " + colorMatch[1] : "",
+          sizeMatch ? "مقاس " + sizeMatch[1] : ""
+        ].filter(Boolean).join("، ");
+        const name = normalizeName(rawName);
+        if (!name || /^(?:طلب|الطلب|لو سمحت|من فضلك)$/i.test(name)) continue;
+        const priceMatch = line.match(/(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i);
+        products.push({
+          name,
+          quantity,
+          unitPrice: priceMatch ? Number(priceMatch[1]) : null,
+          variant
+        });
+      }
+    }
+  }
+  const correction = source.match(/(?:معلش|تصحيح|التعديل)?\s*(واحد|واحدة|\d+)\s+بس\s+مش\s+(\d+)/i);
+  return {
+    products,
+    correctedQuantity: correction
+      ? (/^\d+$/.test(correction[1]) ? Number(correction[1]) : 1)
+      : null
+  };
+}
+
 function applyStructuredOrderEvidence(order, message) {
   const evidence = extractStructuredOrderEvidence(message);
   const result = { ...order };
@@ -587,6 +635,33 @@ function applyStructuredOrderEvidence(order, message) {
       );
       return { ...(modelProduct || {}), ...product };
     });
+  }
+
+  // Recover conversational product lines and variants from explicit purchase
+  // language. Never copy a price from another line/product or from the catalog.
+  const conversational = extractConversationalProductEvidence(message);
+  if (conversational.products.length) {
+    result.products = conversational.products.map(product => {
+      const existing = Array.isArray(order.products) ? order.products : [];
+      const modelProduct = existing.find(item =>
+        item &&
+        normalizeArabicText(item.name) === normalizeArabicText(product.name) &&
+        (!product.variant || normalizeArabicText(item.variant) === normalizeArabicText(product.variant))
+      );
+      return {
+        ...(modelProduct || {}),
+        name: product.name,
+        quantity: product.quantity ?? modelProduct?.quantity ?? null,
+        unitPrice: product.unitPrice,
+        variant: product.variant
+      };
+    });
+  }
+  if (conversational.correctedQuantity !== null && Array.isArray(result.products) && result.products.length) {
+    result.products[result.products.length - 1] = {
+      ...result.products[result.products.length - 1],
+      quantity: conversational.correctedQuantity
+    };
   }
   // A missing value in one message must not erase an explicit value
   // supplied in another message from the same sender thread.
