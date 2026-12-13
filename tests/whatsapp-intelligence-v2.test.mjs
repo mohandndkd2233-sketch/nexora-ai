@@ -258,7 +258,7 @@ test("reconstructs the seven-message regression conversation without inventing v
             name: { value: "اختبار الصورة", evidence: "3 اختبار الصورة" },
             quantity: { value: 3, evidence: "3 اختبار الصورة" },
             unitPrice: { value: 80, evidence: "سعر القطعة 80" },
-            variant: { value: "المقاس M واللون أبيض", evidence: "المقاس M واللون أبيض" }
+            variant: { value: "M أبيض", evidence: "المقاس M واللون أبيض" }
           }
         },
         { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "shipping", value: 50, evidence: "الشحن 50" },
@@ -311,7 +311,7 @@ test("reconstructs the seven-message regression conversation without inventing v
   assert.equal(sarah.customerName, "سارة محمود");
   assert.equal(sarah.products[0].quantity, 3);
   assert.equal(sarah.products[0].unitPrice, 80);
-  assert.equal(sarah.products[0].variant, "المقاس M واللون أبيض");
+  assert.equal(sarah.products[0].variant, "M أبيض");
   assert.equal(sarah.shipping, 50);
   assert.equal(sarah.discount, 10);
   assert.equal(sarah.products[0].quantity * sarah.products[0].unitPrice + sarah.shipping - sarah.discount, 280);
@@ -344,4 +344,26 @@ test("serializes sender threads with stable zero-based message indexes", () => {
   assert.equal(payload.senderContextLabel, "Sender metadata only");
   assert.deepEqual(payload.messages.map(item => item.messageIndex), [0, 1]);
   assert.deepEqual(payload.messages.map(item => item.text), ["first", "follow-up"]);
+});
+
+
+test("creates the order before applying same-message fields even if model event order is reversed", () => {
+  const thread = { messages: [{ text: "عايز اختبار واحد والشحن 20" }] };
+  const events = [
+    { type: "set_order_field", orderId: "o1", messageIndex: 0, field: "shipping", value: 20, evidence: "الشحن 20" },
+    {
+      type: "start_order", orderId: "o1", messageIndex: 0,
+      customer: {},
+      product: {
+        name: { value: "اختبار", evidence: "اختبار واحد" },
+        quantity: { value: 1, evidence: "واحد" },
+        unitPrice: { value: null, evidence: "" },
+        variant: { value: "", evidence: "" }
+      }
+    }
+  ];
+  const result = reduceThreadEvents(events, thread);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].shipping, 20);
+  assert.equal(result.reviewItems.length, 0);
 });
