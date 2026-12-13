@@ -51,7 +51,7 @@ export function resolveSmartActionCommand(input) {
   if (!sourceText) return rejected("empty_command", "اكتب الأمر أولاً.");
   if (forbidden) return rejected("unsupported_mutation", "الإلغاء والحذف والاسترجاع والتعديلات الأخرى خارج نطاق تنفيذ تغيير الحالة.");
 
-  const targetType = /فاتور|invoice/i.test(normalized) ? "invoice"
+  const targetType = /فاتور|فواتير|فاتوره|invoice/i.test(normalized) ? "invoice"
     : /طلب|اوردر|order/i.test(normalized) ? "order" : null;
   if (!targetType) return rejected("missing_record_type", "حدد هل تقصد طلبات أم فواتير.");
 
