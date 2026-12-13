@@ -909,13 +909,13 @@ function normalizeOrder(order) {
   });
 
   if (normalized.shipping === null) missing.push("shipping");
-  if (normalized.discount === null) missing.push("discount");
+  // An unmentioned discount stays null and is optional; use zero only for arithmetic.
   if (normalized.sourceTotal !== null && normalized.products.length > 0 &&
       normalized.products.every(product => product.quantity !== null && Number.isInteger(product.quantity) &&
         product.quantity > 0 && product.unitPrice !== null) &&
-      normalized.shipping !== null && normalized.discount !== null) {
+      normalized.shipping !== null) {
     const calculatedTotal = normalized.products.reduce((sum, product) => sum + product.quantity * product.unitPrice, 0) +
-      normalized.shipping - normalized.discount;
+      normalized.shipping - (normalized.discount ?? 0);
     normalized.calculatedTotal = Number(calculatedTotal.toFixed(2));
     normalized.totalMismatch = Math.abs(normalized.calculatedTotal - normalized.sourceTotal) > 0.01;
     if (normalized.totalMismatch) normalized.warnings.push(
