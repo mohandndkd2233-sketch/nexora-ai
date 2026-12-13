@@ -125,12 +125,12 @@ test("applies a later explicit quantity correction to the referenced order item"
 });
 
 test("does not allow a later event to silently create a missing target order", () => {
-  const thread = { messages: [{ text: "زود واحد كمان" }] };
+  const thread = { messages: [{ text: "زود واحد اختبار كمان" }] };
   const result = reduceThreadEvents([{
     type: "add_product", orderId: "missing", messageIndex: 0,
     product: {
-      name: { value: "اختبار", evidence: "واحد كمان" },
-      quantity: { value: 1, evidence: "واحد كمان" },
+      name: { value: "اختبار", evidence: "واحد اختبار كمان" },
+      quantity: { value: 1, evidence: "واحد اختبار كمان" },
       unitPrice: { value: null, evidence: "" },
       variant: { value: "", evidence: "" }
     }
