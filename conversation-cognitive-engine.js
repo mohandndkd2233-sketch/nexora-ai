@@ -186,9 +186,25 @@ export function bindEventsToConversationMap(events, conversationMap) {
     }
   }
 
+  // Drop a model ambiguity only when a deterministic event successfully recovered that exact action.
+  const requiredEvent = {
+    new_order: "start_order",
+    add_product: "add_product",
+    correct_quantity: "correct_quantity",
+    update_order: "set_order_field"
+  };
+  const recoveredBound = bound.filter(event => {
+    if (event.type !== "unresolved") return true;
+    const mapped = mapByIndex.get(Number(event.messageIndex));
+    const expected = requiredEvent[mapped?.intent];
+    return !expected || !bound.some(other =>
+      Number(other.messageIndex) === Number(event.messageIndex) && other.type === expected
+    );
+  });
+
   // A follow-up cannot create a partial order if its start event was not extracted.
-  const started = new Set(bound.filter(event => event.type === "start_order").map(event => event.orderId));
-  return bound.map(event => {
+  const started = new Set(recoveredBound.filter(event => event.type === "start_order").map(event => event.orderId));
+  return recoveredBound.map(event => {
     if (event.orderId && !started.has(event.orderId) &&
         !["start_order", "ignore", "unresolved"].includes(event.type)) {
       return {
