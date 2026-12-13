@@ -45,8 +45,12 @@ async function verifyActiveMerchant(request, env) {
     const response = await fetch(storeApi + "/merchant/me", {
       headers: { authorization: "Bearer " + idToken, accept: "application/json" }
     });
-    if (response.status === 401 || response.status === 403) return { ok: false, status: 403, error: "active_merchant_required" };
-    if (!response.ok) return { ok: false, status: 502, error: "merchant_verification_failed" };
+    if (response.status === 401 || response.status === 403) return { ok: false, status: 403, error: "active_merchant_required", diagnostic: { storeApiStatus: response.status } };
+    if (!response.ok) {
+      let upstreamError = null;
+      try { const failure = await response.json(); upstreamError = typeof failure.error === "string" ? failure.error.slice(0, 100) : null; } catch {}
+      return { ok: false, status: 502, error: "merchant_verification_failed", diagnostic: { storeApiStatus: response.status, upstreamError } };
+    }
     const account = await response.json();
     if (account.authenticated !== true || account.merchant?.uid !== identity.localId || account.merchant?.status !== "active") {
       return { ok: false, status: 403, error: "active_merchant_required" };
