@@ -367,3 +367,57 @@ test("creates the order before applying same-message fields even if model event 
   assert.equal(result.orders[0].shipping, 20);
   assert.equal(result.reviewItems.length, 0);
 });
+
+
+test("suppresses exact duplicate start_order events from the same source message", () => {
+  const thread = { messages: [{ text: "أحمد يريد قطعة واحدة من اختبار بسعر 80" }] };
+  const customer = {
+    customerName: { value: "أحمد", evidence: "أحمد" }
+  };
+  const product = {
+    name: { value: "اختبار", evidence: "اختبار" },
+    quantity: { value: 1, evidence: "قطعة واحدة" },
+    unitPrice: { value: 80, evidence: "بسعر 80" },
+    variant: { value: "", evidence: "" }
+  };
+  const result = reduceThreadEvents([
+    { type: "start_order", orderId: "o1", messageIndex: 0, customer, product },
+    {
+      type: "start_order", orderId: "o2", messageIndex: 0,
+      customer: { customerName: { value: "أحمد", evidence: "أحمد يريد" } },
+      product: {
+        name: { value: "اختبار", evidence: "من اختبار" },
+        quantity: { value: 1, evidence: "قطعة واحدة" },
+        unitPrice: { value: 80, evidence: "سعر 80" },
+        variant: { value: "", evidence: "" }
+      }
+    }
+  ], thread);
+
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].sourceOrderId, "o1");
+  assert.equal(result.reviewItems.length, 1);
+  assert.match(result.reviewItems[0].reason, /مطابقة تمامًا/);
+});
+
+
+test("final safety net removes identical reconstructed orders from the same source message", async () => {
+  const { deduplicateOrdersBySource } = await import("../whatsapp-intelligence-v2.js");
+  const base = {
+    sourceGroupId: "message-1",
+    customerName: "أحمد محمود", phones: [], governorate: "الجيزة", address: "",
+    shipping: 40, discount: null,
+    sourceEvidence: [{ field: "customerName", value: "أحمد محمود", messageIndex: 0 }],
+    products: [{
+      name: "اختبار الصورة", quantity: 1, unitPrice: 80, variant: "",
+      evidence: { name: { messageIndex: 0 } }
+    }]
+  };
+  const result = deduplicateOrdersBySource([
+    { ...base, sourceOrderId: "o1" },
+    { ...base, sourceOrderId: "o2" }
+  ]);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.reviewItems.length, 1);
+  assert.equal(result.reviewItems[0].messageIndex, 0);
+});
