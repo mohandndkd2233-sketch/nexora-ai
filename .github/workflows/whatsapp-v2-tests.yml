@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - "whatsapp-intelligence-v2.js"
+      - "conversation-cognitive-engine.js"
       - "worker.js"
       - "tests/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
   pull_request:
     paths:
       - "whatsapp-intelligence-v2.js"
+      - "conversation-cognitive-engine.js"
       - "tests/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
 
