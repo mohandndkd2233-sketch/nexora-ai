@@ -34,3 +34,6 @@ node --experimental-default-type=module --test assistant-v2/whatsapp/parser.test
 `review.js` validates a proposed human-reviewed draft. It requires an explicit reviewer identity and confirmation, confirmed customer identity/address, a catalog product selection for every extracted item, a positive quantity, an explicit unit price, and explicit shipping/discount amounts (zero must also be supplied explicitly).
 
 The validator always returns `persistenceAllowed: false`. It does not create an order or write to Firebase. A server-side persistence adapter must be designed separately against the verified Store API contract, with tenant authorization, idempotency, and audit logging.
+
+
+Conversation grouping safety: WhatsApp sender changes do not create new orders. Only an explicit new-order marker splits drafts. Multi-sender exports are flagged and require explicit conversation review. Export headers are counted as `exportHeaderLinesIsolated`.
