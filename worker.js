@@ -533,6 +533,7 @@ function extractStructuredOrderEvidence(message) {
     discount: discountLine ? amountFromLine(discountLine) : explicitNoDiscount ? 0 : null,
     shipping: shippingLine ? amountFromLine(shippingLine) : explicitShippingZero ? 0 : null,
     sourceTotal: sourceTotalLine ? amountFromLine(sourceTotalLine) : null,
+    sourceTotalProvided: Boolean(sourceTotalLine),
     note: [
       orderReference ? "مرجع الطلب: " + (orderReference[1] || orderReference[2]) : "",
       equation ? "معادلة السعر الواردة: " + equation[0] : "",
@@ -728,6 +729,7 @@ function normalizeOrder(order) {
     shipping: null,
     discount: null,
     sourceTotal: null,
+    sourceTotalProvided: order.sourceTotalProvided === true,
     note: typeof order.note === "string" ? order.note.trim() : "",
     missingFields: [],
     warnings: Array.isArray(order.warnings)
@@ -748,6 +750,7 @@ function normalizeOrder(order) {
     const value = Number(order.discount);
     if (Number.isFinite(value) && value >= 0) normalized.discount = value;
   }
+  normalized.sourceTotalProvided = order.sourceTotalProvided === true || order.sourceTotal !== null && order.sourceTotal !== undefined;
   if (order.sourceTotal !== null && order.sourceTotal !== undefined && order.sourceTotal !== "") {
     const value = Number(order.sourceTotal);
     if (Number.isFinite(value) && value >= 0) normalized.sourceTotal = value;
