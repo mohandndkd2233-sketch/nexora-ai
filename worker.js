@@ -587,15 +587,16 @@ function extractConversationalProductEvidence(message) {
           /^(?:واحد|واحدة)$/.test(quantityText) ? 1 : null;
         let rawName = String(match[2] || "").trim();
         rawName = rawName.replace(/^(?:أطلب|اطلب)\s+/i, "");
-        const colorMatch = rawName.match(/(?:لون)\s*(أسود|اسود|أبيض|ابيض|أحمر|احمر|أزرق|ازرق|أخضر|اخضر|كحلي|زيتي|بيج|رمادي|بني)/i);
-        const sizeMatch = rawName.match(/(?:مقاس)\s*(XXL|XL|L|M|S|إكس\s*لارج|اكس\s*لارج|لارج|ميديم|سمول)/i);
+        const colorMatch = part.match(/(?:لون)\s*(أسود|اسود|أبيض|ابيض|أحمر|احمر|أزرق|ازرق|أخضر|اخضر|كحلي|زيتي|بيج|رمادي|بني)/i);
+        const sizeMatch = part.match(/(?:مقاس)\s*(XXL|XL|L|M|S|إكس\s*لارج|اكس\s*لارج|لارج|ميديم|سمول)/i);
         const variant = [
           colorMatch ? "لون " + colorMatch[1] : "",
           sizeMatch ? "مقاس " + sizeMatch[1] : ""
         ].filter(Boolean).join("، ");
         const name = normalizeName(rawName);
         if (!name || /^(?:طلب|الطلب|لو سمحت|من فضلك)$/i.test(name)) continue;
-        const priceMatch = line.match(/(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i);
+        const priceMatch = line.match(/(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i) ||
+          line.match(/(?:السعر|سعره|سعرها)\s*[:：=]?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:جنيه|ج\.م|ج))?/i);
         products.push({
           name,
           quantity,
@@ -616,8 +617,9 @@ function extractConversationalProductEvidence(message) {
 
 function applyStructuredOrderEvidence(order, message) {
   const evidence = extractStructuredOrderEvidence(message);
+  const conversational = extractConversationalProductEvidence(message);
   const result = { ...order };
-  if (!evidence.structured) return result;
+  if (!evidence.structured && !conversational.products.length && conversational.correctedQuantity === null) return result;
 
   if (evidence.customerName) result.customerName = evidence.customerName;
   if (evidence.phones.length) result.phones = evidence.phones;
@@ -639,7 +641,6 @@ function applyStructuredOrderEvidence(order, message) {
 
   // Recover conversational product lines and variants from explicit purchase
   // language. Never copy a price from another line/product or from the catalog.
-  const conversational = extractConversationalProductEvidence(message);
   if (conversational.products.length) {
     result.products = conversational.products.map(product => {
       const existing = Array.isArray(order.products) ? order.products : [];
