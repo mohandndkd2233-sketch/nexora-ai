@@ -1,4 +1,5 @@
 import { EVENT_EXTRACTION_PROMPT, parseEventResponse, formatThreadForPrompt, reduceThreadEvents } from "./whatsapp-intelligence-v2.js";
+import { analyzeConversationThread } from "./conversation-cognitive-engine.js";
 
 
 // =====================================
@@ -1128,23 +1129,21 @@ export default {
               senderLabel: String(group.senderLabel || ""),
               messages
             };
-            const modelResult = await env.AI.run(
-              "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-              {
-                messages: [
-                  { role: "system", content: EVENT_EXTRACTION_PROMPT },
-                  {
-                    role: "user",
-                    content: "حلّل هذا السجل كاملًا كسياق محادثة واحد. استخدم فهم السياق والضمائر وتسلسل الرسائل لتحديد الطلبات والإضافات والتصحيحات. لا تستخرج تفكيرك الداخلي. أخرج سجل الأحداث المنظم فقط، مع اقتباس حرفي لكل قيمة. لا تستخدم اسم المرسل كاسم عميل.\n\n" + formatThreadForPrompt(thread)
-                  }
-                ],
-                temperature: 0.05,
-                max_tokens: 4000
+            const cognitiveResult = await analyzeConversationThread({
+              thread,
+              extractionPrompt: EVENT_EXTRACTION_PROMPT,
+              formatThread: formatThreadForPrompt,
+              runModel: async (messages, options) => {
+                const modelResult = await env.AI.run(
+                  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                  { messages, ...options }
+                );
+                return typeof modelResult === "string"
+                  ? modelResult
+                  : String(modelResult?.response ?? modelResult?.choices?.[0]?.message?.content ?? "");
               }
-            );
-            const output = typeof modelResult === "string"
-              ? modelResult
-              : String(modelResult?.response ?? modelResult?.choices?.[0]?.message?.content ?? "");
+            });
+            const output = cognitiveResult.eventsOutput;
             if (!output.trim()) throw new Error("نموذج الفهم رجع استجابة فارغة للمجموعة " + group.groupId);
             const events = parseEventResponse(output);
             const reduced = reduceThreadEvents(events, thread);
