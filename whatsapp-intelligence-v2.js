@@ -284,10 +284,22 @@ export function reduceThreadEvents(events, thread) {
   const seenStartOrders = new Map();
   const deduplicatedEvents = validated.valid.filter(event => {
     if (event.type !== "start_order") return true;
+    // Ignore evidence wording and model-generated order IDs: only compare the
+    // normalized purchase meaning from the same source message.
+    const semanticField = (object, key) => {
+      const value = fieldValue(object, key).value;
+      if (value === null || value === undefined || value === "") return "";
+      if (["quantity", "unitPrice"].includes(key)) return asNumber(value);
+      return normalizeArabic(value);
+    };
+    const customer = event.customer || {};
+    const product = event.product || {};
     const fingerprint = JSON.stringify({
       messageIndex: event.messageIndex,
-      customer: event.customer || {},
-      product: event.product || {}
+      customer: ["customerName", "phone", "governorate", "address"]
+        .map(key => semanticField(customer, key)),
+      product: ["name", "quantity", "unitPrice", "variant"]
+        .map(key => semanticField(product, key))
     });
     if (seenStartOrders.has(fingerprint)) {
       reviewItems.push({
