@@ -278,7 +278,29 @@ export function reduceThreadEvents(events, thread) {
   const validated = validateEvents(events, thread);
   rejected.push(...validated.rejected);
 
-  const orderedEvents = validated.valid
+  // Models can occasionally emit the same purchase twice with different orderIds.
+  // Suppress only exact semantic duplicates originating from the same source message;
+  // distinct products, quantities, customer fields, or messages remain separate.
+  const seenStartOrders = new Map();
+  const deduplicatedEvents = validated.valid.filter(event => {
+    if (event.type !== "start_order") return true;
+    const fingerprint = JSON.stringify({
+      messageIndex: event.messageIndex,
+      customer: event.customer || {},
+      product: event.product || {}
+    });
+    if (seenStartOrders.has(fingerprint)) {
+      reviewItems.push({
+        messageIndex: event.messageIndex,
+        reason: "تم رصد بداية طلب مطابقة تمامًا لطلب آخر في رسالة المصدر نفسها؛ استُبعد التكرار الآلي للمراجعة."
+      });
+      return false;
+    }
+    seenStartOrders.set(fingerprint, event.orderId);
+    return true;
+  });
+
+  const orderedEvents = deduplicatedEvents
     .map((event, index) => ({ event, index }))
     .sort((a, b) =>
       a.event.messageIndex - b.event.messageIndex ||
