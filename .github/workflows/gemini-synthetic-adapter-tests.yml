@@ -1,0 +1,26 @@
+name: Gemini synthetic adapter tests
+
+on:
+  push:
+    branches:
+      - feat/gemini-synthetic-whatsapp-adapter
+  pull_request:
+    paths:
+      - "assistant-v2/providers/**"
+      - ".github/workflows/gemini-synthetic-adapter-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gemini-adapter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run mocked Gemini adapter tests
+        run: node --experimental-default-type=module --test assistant-v2/providers/gemini.test.js
