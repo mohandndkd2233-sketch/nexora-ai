@@ -382,7 +382,16 @@ test("suppresses exact duplicate start_order events from the same source message
   };
   const result = reduceThreadEvents([
     { type: "start_order", orderId: "o1", messageIndex: 0, customer, product },
-    { type: "start_order", orderId: "o2", messageIndex: 0, customer, product }
+    {
+      type: "start_order", orderId: "o2", messageIndex: 0,
+      customer: { customerName: { value: "أحمد", evidence: "أحمد يريد" } },
+      product: {
+        name: { value: "اختبار", evidence: "من اختبار" },
+        quantity: { value: 1, evidence: "قطعة واحدة" },
+        unitPrice: { value: 80, evidence: "سعر 80" },
+        variant: { value: "", evidence: "" }
+      }
+    }
   ], thread);
 
   assert.equal(result.orders.length, 1);
