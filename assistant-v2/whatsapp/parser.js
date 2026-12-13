@@ -183,13 +183,23 @@ function makeOrder(sender, messages, groupIndex) {
     }
 
     const labelledProduct = findLabelValue(text, ["المنتج", "الصنف", "اسم المنتج"]);
-    if (labelledProduct) pendingItemNames.push({ name: labelledProduct, evidence: text, lineIndex: message.index });
+    if (labelledProduct) {
+      const item = { name: labelledProduct, quantity: null, evidence: text, lineIndex: message.index };
+      pendingItems.push(item);
+      lastUnquantifiedItem = item;
+    }
 
     const labelledQuantity = findLabelValue(text, ["الكمية", "عدد القطع", "العدد"]);
     if (labelledQuantity) {
       const numeric = normalizeDigits(labelledQuantity).match(/^\d+$/u);
-      if (numeric) pendingQuantity = Number(numeric[0]);
-      else order.unresolved.push({ field: "quantity", reason: "non_integer_quantity", evidence: text });
+      const quantity = numeric ? Number(numeric[0]) : null;
+      if (quantity && quantity > 0 && quantity <= 999 && lastUnquantifiedItem) {
+        lastUnquantifiedItem.quantity = quantity;
+        lastUnquantifiedItem.quantityEvidence = text;
+        lastUnquantifiedItem = null;
+      } else {
+        order.unresolved.push({ field: "quantity", reason: "non_integer_or_unpaired_quantity", evidence: text });
+      }
     }
 
     const explicitItem = parseExplicitItem(text, message.index);
