@@ -2,12 +2,17 @@ import { reviewWhatsAppConversation } from "./integration/index.js";
 import { resolveSmartActionCommand } from "./smart-actions/command.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const FIREBASE_WEB_API_KEY = "AIzaSyAe930cuMaFr2MgDpKTcr8-aSjNWz18zSo";
+const DEFAULT_STORE_API = "https://nexora-store-api.am9227862.workers.dev";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 
 function cors(request, env) {
   const origin = request.headers.get("origin");
-  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  return origin && allowed.includes(origin)
+  const allowed = new Set([
+    "https://nexora-7pe.pages.dev",
+    ...(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean)
+  ]);
+  return origin && allowed.has(origin)
     ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS",
         "access-control-allow-headers": "authorization, content-type", "vary": "Origin" }
     : {};
@@ -15,10 +20,41 @@ function cors(request, env) {
 function send(request, env, data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...cors(request, env) } });
 }
-function isAuthorized(request, env) {
-  const secret = env.ASSISTANT_API_TOKEN;
-  return typeof secret === "string" && secret.length >= 32 &&
-    request.headers.get("authorization") === "Bearer " + secret;
+
+async function verifyActiveMerchant(request, env) {
+  const authorization = request.headers.get("authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return { ok: false, status: 401, error: "login_required" };
+  const idToken = authorization.slice(7).trim();
+  if (!idToken || idToken.length > 10000) return { ok: false, status: 401, error: "invalid_token" };
+
+  let identity;
+  try {
+    const response = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_WEB_API_KEY, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken })
+    });
+    if (!response.ok) return { ok: false, status: 401, error: "invalid_token" };
+    identity = (await response.json()).users?.[0];
+  } catch {
+    return { ok: false, status: 502, error: "identity_verification_unavailable" };
+  }
+  if (!identity || identity.disabled || !identity.localId) return { ok: false, status: 401, error: "invalid_or_disabled_account" };
+
+  try {
+    const storeApi = String(env.STORE_API_URL || DEFAULT_STORE_API).replace(/\/$/, "");
+    const response = await fetch(storeApi + "/merchant/me", {
+      headers: { authorization: "Bearer " + idToken, accept: "application/json" }
+    });
+    if (response.status === 401 || response.status === 403) return { ok: false, status: 403, error: "active_merchant_required" };
+    if (!response.ok) return { ok: false, status: 502, error: "merchant_verification_failed" };
+    const account = await response.json();
+    if (account.authenticated !== true || account.merchant?.uid !== identity.localId || account.merchant?.status !== "active") {
+      return { ok: false, status: 403, error: "active_merchant_required" };
+    }
+    return { ok: true, uid: identity.localId };
+  } catch {
+    return { ok: false, status: 502, error: "merchant_verification_unavailable" };
+  }
 }
 
 export default {
@@ -28,16 +64,20 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return send(request, env, {
-        ok: true, service: "nexora-assistant-v2", version: "0.1.0",
+        ok: true, service: "nexora-assistant-v2", version: "0.2.0",
         capabilities: { whatsappDraftReview: true, smartActionResolution: true,
-          smartActionExecution: false, persistence: false, aiProvider: false }
+          smartActionExecution: "client_firestore_audited", persistence: "existing_app_adapters",
+          aiProvider: false, firebaseIdentityVerification: true, activeMerchantCheck: true }
       });
     }
     if (request.method !== "POST") return send(request, env, { ok: false, error: "method_not_allowed" }, 405);
-    if (!isAuthorized(request, env)) {
-      const configured = typeof env.ASSISTANT_API_TOKEN === "string";
-      return send(request, env, { ok: false, error: configured ? "unauthorized" : "service_not_configured" }, configured ? 401 : 503);
+    if (!["/api/whatsapp/review", "/api/smart-actions/resolve"].includes(url.pathname)) {
+      return send(request, env, { ok: false, error: "not_found" }, 404);
     }
+
+    const auth = await verifyActiveMerchant(request, env);
+    if (!auth.ok) return send(request, env, { ok: false, error: auth.error }, auth.status);
+
     const size = Number(request.headers.get("content-length") || 0);
     if (size > 200000) return send(request, env, { ok: false, error: "payload_too_large" }, 413);
     let body;
@@ -47,15 +87,12 @@ export default {
     if (url.pathname === "/api/whatsapp/review") {
       if (typeof body.text !== "string" || body.text.length > 150000)
         return send(request, env, { ok: false, error: "text_required_or_too_large" }, 400);
-      return send(request, env, reviewWhatsAppConversation(body.text, body.reviews || {}));
+      return send(request, env, { ...reviewWhatsAppConversation(body.text, body.reviews || {}), authenticatedUid: auth.uid });
     }
     if (url.pathname === "/api/smart-actions/resolve") {
       if (typeof body.commandText !== "string" || body.commandText.length > 4000)
         return send(request, env, { ok: false, error: "command_text_required_or_too_large" }, 400);
-      return send(request, env, resolveSmartActionCommand(body.commandText));
+      return send(request, env, { ...resolveSmartActionCommand(body.commandText), authenticatedUid: auth.uid });
     }
-    if (url.pathname === "/api/smart-actions/execute")
-      return send(request, env, { ok: false, error: "server_adapters_not_connected", executionEnabled: false }, 501);
-    return send(request, env, { ok: false, error: "not_found" }, 404);
   }
 };
