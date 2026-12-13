@@ -1170,6 +1170,7 @@ export default {
             ...order,
             note: order.note || ""
           });
+          normalized.sourceSenderLabel = String(order.senderLabel || "");
           normalized.sourceEvidence = Array.isArray(order.sourceEvidence) ? order.sourceEvidence : [];
           normalized.products = normalized.products.map((product, index) => ({
             ...product,
@@ -1179,8 +1180,8 @@ export default {
           if (v2ReviewItems.some(item => item.groupId === order.sourceGroupId)) {
             validationWarnings.push("توجد رسالة متابعة في هذه المحادثة لم يمكن ربطها بأمان بطلب محدد.");
           }
-          if (v2RejectedEvents.length) {
-            validationWarnings.push("تم استبعاد بعض القيم لأن دليلها لم يطابق نص الرسالة.");
+          if (v2RejectedEvents.some(item => item.groupId === order.sourceGroupId)) {
+            validationWarnings.push("تم استبعاد بعض القيم من هذه المحادثة لأن دليلها لم يطابق نص الرسالة.");
           }
           normalized.warnings = [...new Set([...(normalized.warnings || []), ...validationWarnings])];
           return normalized;
