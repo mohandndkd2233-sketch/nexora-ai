@@ -110,7 +110,7 @@ export function validateConversationMap(raw, thread) {
       item.intent = "add_product";
       item.orderId = target;
       item.summary = "إضافة صنف مرتبطة بالطلب السابق الوحيد";
-    } else if (/(?:تصحيح|معلش).*(?:واحد|واحدة|\\d+).*(?:مش|بدل)|(?:واحد(?:ة)?\\s+بس\\s+(?:مش|بدل)|قطعة\\s+واحد(?:ة)?\\s+بس)/.test(text)) {
+    } else if (/(?:تصحيح|معلش).*(?:واحد|واحدة|\d+).*(?:مش|بدل)|(?:واحد(?:ة)?\s+بس\s+(?:مش|بدل)|قطعة\s+واحد(?:ة)?\s+بس)/.test(text)) {
       item.intent = "correct_quantity";
       item.orderId = target;
       item.targetProductIndex = 0;
