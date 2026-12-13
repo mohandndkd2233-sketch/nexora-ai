@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeSyntheticWhatsAppWithGemini } from "./gemini.js";
+import { parseWhatsAppText } from "../whatsapp/parser.js";
+import { validateHumanReviewedDraft } from "../whatsapp/review.js";
 
 const env = { GEMINI_API_KEY: "test-key" };
 
@@ -208,4 +210,51 @@ test("rejects oversized input before network call", async () => {
     /invalid_or_oversized_synthetic_text/
   );
   assert.equal(called, false);
+});
+
+
+test("synthetic end-to-end path keeps parser, Gemini suggestions and human review separate", async () => {
+  const input = [
+    "اسم العميل: أحمد تجريبي",
+    "رقم الهاتف: 01012345678",
+    "المحافظة: القاهرة",
+    "العنوان: شارع تجريبي",
+    "2 × قميص"
+  ].join("\\n");
+
+  const parsed = parseWhatsAppText(input);
+  assert.equal(parsed.orders.length, 1);
+  assert.equal(parsed.orders[0].customer.customerName, "أحمد تجريبي");
+  assert.equal(parsed.orders[0].items[0].quantity, 2);
+  assert.equal(parsed.orders[0].items[0].catalogMatch, null);
+
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            items: [{ productText: "قميص", quantity: 2, evidence: "2 × قميص" }],
+            unresolved: []
+          })
+        }]
+      }
+    }]
+  };
+  const suggestions = await analyzeSyntheticWhatsAppWithGemini({
+    text: input,
+    dataClassification: "synthetic"
+  }, env, fakeFetch(payload));
+
+  assert.equal(suggestions.items[0].productText, "قميص");
+  assert.equal(suggestions.items[0].catalogMatch, null);
+  assert.equal(suggestions.persistenceAllowed, false);
+
+  const review = validateHumanReviewedDraft(
+    { mode: "draft_only", order: parsed.orders[0] },
+    {}
+  );
+  assert.equal(review.valid, false);
+  assert.equal(review.persistenceAllowed, false);
+  assert.ok(review.errors.includes("human_confirmation_required"));
+  assert.ok(review.errors.includes("shipping_fee_must_be_explicitly_confirmed"));
 });
