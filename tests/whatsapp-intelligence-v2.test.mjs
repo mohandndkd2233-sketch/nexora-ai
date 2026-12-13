@@ -4,7 +4,9 @@ import {
   splitWhatsAppConversation,
   validateEvents,
   reduceThreadEvents,
-  validateFinalOrder
+  validateFinalOrder,
+  parseEventResponse,
+  formatThreadForPrompt
 } from "../whatsapp-intelligence-v2.js";
 
 const sample = `[13/12/2026, 10:15] أحمد محمد:
@@ -320,4 +322,26 @@ test("reconstructs the seven-message regression conversation without inventing v
   assert.equal(mohamed.products[0].unitPrice, 80);
   assert.equal(mohamed.shipping, null);
   assert.equal(mohamed.discount, null);
+});
+
+
+test("parses structured model events and rejects malformed output", () => {
+  const events = parseEventResponse('```json\n{"events":[{"type":"ignore","messageIndex":0}]}\n```');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "ignore");
+  assert.throws(() => parseEventResponse("not json"), /JSON/);
+  assert.throws(() => parseEventResponse('{"orders":[]}'), /قائمة أحداث/);
+});
+
+test("serializes sender threads with stable zero-based message indexes", () => {
+  const payload = JSON.parse(formatThreadForPrompt({
+    senderLabel: "Sender metadata only",
+    messages: [
+      { messageIndex: 0, text: "first" },
+      { messageIndex: 1, text: "follow-up" }
+    ]
+  }));
+  assert.equal(payload.senderContextLabel, "Sender metadata only");
+  assert.deepEqual(payload.messages.map(item => item.messageIndex), [0, 1]);
+  assert.deepEqual(payload.messages.map(item => item.text), ["first", "follow-up"]);
 });
