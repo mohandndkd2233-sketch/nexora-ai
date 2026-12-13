@@ -96,7 +96,7 @@ export const EVENT_EXTRACTION_PROMPT = `أنت محلل محادثات طلبا�
 {
   "events": [
     {
-      "type": "start_order | add_product | update_product | correct_quantity | set_order_field | ignore | unresolved",
+      "type": "اختر قيمة واحدة فقط: start_order أو add_product أو update_product أو correct_quantity أو set_order_field أو ignore أو unresolved",
       "orderId": "o1",
       "messageIndex": 0,
       "productIndex": 0,
@@ -135,6 +135,21 @@ export const EVENT_EXTRACTION_PROMPT = `أنت محلل محادثات طلبا�
 13) إذا لم تستطع تحديد الطلب المقصود لتصحيح أو إضافة، استخدم unresolved ولا تخمّن.
 14) لا تعتبر رسالة جديدة من المرسل نفسه طلبًا جديدًا تلقائيًا؛ افهم تسلسل الحوار.
 15) لا تدمج طلبين مستقلين حتى لو كانا من نفس المرسل.
+16) messageIndex يبدأ من صفر ويشير إلى رقم الرسالة نفسه في مصفوفة messages.
+17) إذا بدأت رسالة طلبًا به أكثر من صنف، استخدم start_order للصنف الأول ثم add_product لبقية الأصناف مع نفس orderId ونفس messageIndex.
+18) لا تضع اسم العميل إلا إذا ورد صراحة في نص الرسائل، ولا تعتبر senderContextLabel دليلًا على اسم العميل.
+19) إذا ذُكر "الشحن مجاني" أو "بدون شحن" أو "بدون خصم"، يجوز تسجيل القيمة صفرًا مع اقتباس العبارة نفسها. لا تستنتج الصفر من الصمت.
+20) قبل إخراج JSON، راجع كل رسالة داخليًا: هل أنشأت طلبًا؟ هل أضافت صنفًا؟ هل صححت قيمة؟ هل هي مجرد شكر؟ تأكد من عدم تكرار الطلب ومن عدم إسقاط تصحيح لاحق.
+أمثلة تفسيرية:
+- الرسالة 0: "عايز 2 اختبار، الواحد 100"
+- الرسالة 1: "وكمان زود واحد اختبار أزرق XL وخليه في نفس الطلب"
+  النتيجة: start_order للطلب o1 ثم add_product للطلب o1. سعر الصنف المضاف null ما لم يذكر.
+- الرسالة 2: "معلش واحد بس مش 2"
+  النتيجة: correct_quantity للمنتج المقصود في o1، والكمية 1، وليس start_order.
+- الرسالة 3: "تمام متشكر"
+  النتيجة: ignore.
+- الرسالة 4: "الإجمالي 340"
+  النتيجة: set_order_field بقيمة sourceTotal=340 فقط إذا كان مرجع الطلب واضحًا.
 أعد JSON فقط بلا Markdown أو شرح.`;
 
 export function parseEventResponse(output) {
