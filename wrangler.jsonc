@@ -11,5 +11,5 @@
       "binding": "STORE_API",
       "service": "nexora-store-api"
     }
-  }
+  ]
 }
