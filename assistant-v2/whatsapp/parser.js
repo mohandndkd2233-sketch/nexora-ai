@@ -115,10 +115,12 @@ function parseExplicitItem(text, lineIndex) {
   };
 }
 
-function makeOrder(sender, messages, groupIndex) {
+function makeOrder(messages, groupIndex) {
+  const sourceSenders = [...new Set(messages.map(message => message.sender).filter(Boolean))];
   const order = {
     groupId: "wa-group-" + (groupIndex + 1),
-    sourceSender: sender,
+    sourceSender: sourceSenders.length === 1 ? sourceSenders[0] : null,
+    sourceSenders,
     customer: {
       customerName: null,
       phone: null,
@@ -135,7 +137,9 @@ function makeOrder(sender, messages, groupIndex) {
     unresolved: [],
     evidence: {},
     metadata: {
-      senderIsExportMetadata: Boolean(sender),
+      senderIsExportMetadata: sourceSenders.length > 0,
+      sourceSenders,
+      conversationReviewRequired: sourceSenders.length > 1,
       messageCount: messages.length,
       timestamps: messages.filter(message => message.date).map(message => ({
         date: message.date,
@@ -224,6 +228,14 @@ function makeOrder(sender, messages, groupIndex) {
     }
   }
 
+  if (sourceSenders.length > 1) {
+    order.unresolved.push({
+      field: "conversation",
+      reason: "multiple_export_senders_require_human_review",
+      evidence: sourceSenders
+    });
+  }
+
   for (const field of ["customerName", "phone", "governorate", "address"]) {
     if (!order.customer[field]) order.unresolved.push({ field, reason: "not_explicitly_provided" });
   }
@@ -236,8 +248,9 @@ function makeOrder(sender, messages, groupIndex) {
 
 /**
  * Parse WhatsApp export/plain text into conservative draft groups.
- * Each sender boundary creates a new group; sender labels remain metadata,
- * never customerName. Plain text without sender boundaries is one anonymous group.
+ * Sender boundaries are message metadata, not order boundaries. A conversation
+ * stays together until an explicit order-start marker; multi-sender conversations
+ * are flagged for human review. Sender labels are never customerName.
  */
 export function parseWhatsAppText(input) {
   const lines = String(input ?? "").split(/\r?\n/u);
@@ -261,20 +274,20 @@ export function parseWhatsAppText(input) {
     if (line.kind === "message") {
       metadataLines += 1;
       const startsNewOrder = ORDER_START.test(line.text);
-      if (!current || current.sender !== line.sender || startsNewOrder) flush();
-      if (!current) current = { sender: line.sender, messages: [] };
+      if (startsNewOrder) flush();
+      if (!current) current = { messages: [] };
       const content = line.text.replace(ORDER_START, "").trim();
       if (content) current.messages.push({ ...line, text: content });
       continue;
     }
 
-    if (!current) current = { sender: null, messages: [] };
+    if (!current) current = { messages: [] };
     current.messages.push(line);
     if (!line.text) ignoredLines += 1;
   }
   flush();
 
-  const orders = groups.map((group, index) => makeOrder(group.sender, group.messages, index));
+  const orders = groups.map((group, index) => makeOrder(group.messages, index));
   return {
     schemaVersion: "nexora.whatsapp.draft.v1",
     mode: "draft_only",
@@ -283,7 +296,7 @@ export function parseWhatsAppText(input) {
       inputLines: lines.length,
       senderGroups: groups.length,
       draftOrders: orders.length,
-      metadataLinesExcluded: metadataLines,
+      exportHeaderLinesIsolated: metadataLines,
       ignoredLines,
       guessedFields: 0,
       catalogMatches: 0
