@@ -18,7 +18,23 @@ export function normalizeArabic(value) {
     .toLocaleLowerCase("ar");
 }
 
-const HEADER_RE = /^\s*\[?((?:(?:\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?\s*,\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})|(?:\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}\s*,?\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|صباحًا|مساءً|ص|م)?))\]?\s*(?:[-–—]\s*)?(.{1,120}?):\s?(.*)$/i;
+function parseWhatsAppHeader(line) {
+  const openBracket = line.indexOf("[");
+  const closeBracket = line.indexOf("]", openBracket + 1);
+  if (openBracket < 0 || closeBracket < 0) return null;
+  const timestamp = line.slice(openBracket + 1, closeBracket).trim();
+  const hasDateSeparator = timestamp.includes("/") || timestamp.includes("-") || timestamp.includes(".");
+  const hasTimeSeparator = timestamp.includes(":");
+  const hasDigit = [...timestamp].some(char => char >= "0" && char <= "9");
+  if (!hasDateSeparator || !hasTimeSeparator || !hasDigit) return null;
+  let rest = line.slice(closeBracket + 1).trim();
+  if (rest.startsWith("-") || rest.startsWith("–") || rest.startsWith("—")) rest = rest.slice(1).trim();
+  const colon = rest.indexOf(":");
+  if (colon <= 0) return null;
+  const sender = rest.slice(0, colon).trim();
+  if (!sender || sender.length > 120) return null;
+  return { sender, body: rest.slice(colon + 1).trim() };
+}
 
 export function splitWhatsAppConversation(input) {
   const text = normalizeDigits(String(input ?? ""))
@@ -40,13 +56,13 @@ export function splitWhatsAppConversation(input) {
   let foundHeader = false;
 
   for (const line of lines) {
-    const match = line.match(HEADER_RE);
+    const match = parseWhatsAppHeader(line);
     if (match) {
       foundHeader = true;
       meta.messageHeadersCount++;
       meta.timestampHeadersCount++;
-      const sender = String(match[2] || "").trim();
-      const body = String(match[3] || "").trim();
+      const sender = String(match.sender || "").trim();
+      const body = String(match.body || "").trim();
       const key = normalizeArabic(sender);
       if (/\d{10,}/.test(sender.replace(/\D/g, ""))) meta.senderPhoneHeadersCount++;
       if (!bySender.has(key)) {
