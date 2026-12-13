@@ -11,8 +11,17 @@ const STATUS_ALIASES = {
   pending: ["معلقة", "معلق", "قيد الانتظار", "pending"]
 };
 
-const FORBIDDEN_TERMS = ["الغاء", "الغي", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
+const FORBIDDEN_TERMS = ["الغاء", "الغي", "الغ", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
 
+function containsForbiddenOperation(normalized) {
+  const padded = " " + normalized + " ";
+  return FORBIDDEN_TERMS.some(term => {
+    const normalizedTerm = normalizeArabic(term);
+    return normalizedTerm.includes(" ")
+      ? normalized.includes(normalizedTerm)
+      : padded.includes(" " + normalizedTerm + " ");
+  });
+}
 function normalizeArabic(value = "") {
   return String(value)
     .replace(/[أإآ]/g, "ا")
@@ -54,7 +63,7 @@ function captureAfter(text, labels) {
 export function resolveSmartActionCommand(input) {
   const sourceText = String(input ?? "").trim();
   const normalized = normalizeArabic(sourceText);
-  const forbidden = FORBIDDEN_TERMS.some(term => normalized.includes(normalizeArabic(term)));
+  const forbidden = containsForbiddenOperation(normalized);
 
   if (!sourceText) return rejected("empty_command", "اكتب الأمر أولاً.");
   if (forbidden) return rejected("unsupported_mutation", "الإلغاء والحذف والاسترجاع والتعديلات الأخرى خارج نطاق تنفيذ تغيير الحالة.");
@@ -63,7 +72,10 @@ export function resolveSmartActionCommand(input) {
     : /طلب|اوردر|order/i.test(normalized) ? "order" : null;
   if (!targetType) return rejected("missing_record_type", "حدد هل تقصد طلبات أم فواتير.");
 
-  const statuses = findStatus(sourceText);
+  // Separate an explicitly declared current status from the requested destination.
+  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
+  const destinationText = currentMatch ? sourceText.replace(currentMatch[0], " ") : sourceText;
+  const statuses = findStatus(destinationText);
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
     statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
 
@@ -80,7 +92,6 @@ export function resolveSmartActionCommand(input) {
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
   // Optional current-status filter is accepted only when introduced explicitly.
-  const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
   if (currentMatch) currentStatuses.push(...findStatus(currentMatch[1]));
 
   const filters = {};
