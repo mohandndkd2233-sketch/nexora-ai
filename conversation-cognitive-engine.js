@@ -104,12 +104,12 @@ export function validateConversationMap(raw, thread) {
     const uniquePrior = [...new Map(priorOrders.map(candidate => [candidate.orderId, candidate])).values()];
     if (uniquePrior.length !== 1) continue;
     const target = uniquePrior[0].orderId;
-    if (/(?:ضيف|اضيف|أضيف|زود|زوّد)(?:\\s+كمان)?/.test(text) &&
-        /(?:واحد|واحدة|قطعة|\\d+).+/.test(text)) {
+    if (/(?:ضيف|اضيف|أضيف|زود|زوّد)(?:\s+كمان)?/.test(text) &&
+        /(?:واحد|واحدة|قطعة|\d+).+/.test(text)) {
       item.intent = "add_product";
       item.orderId = target;
       item.summary = "إضافة صنف مرتبطة بالطلب السابق الوحيد";
-    } else if (/(?:تصحيح|معلش|واحد(?:ة)?\\s+بس\\s+(?:مش|بدل)|قطعة\\s+واحد(?:ة)?\\s+بس)/.test(text)) {
+    } else if (/(?:تصحيح|معلش|واحد(?:ة)?\s+بس\s+(?:مش|بدل)|قطعة\s+واحد(?:ة)?\s+بس)/.test(text)) {
       item.intent = "correct_quantity";
       item.orderId = target;
       item.targetProductIndex = 0;
@@ -206,7 +206,7 @@ export function formatConversationMap(map) {
 
 function normalizeFollowupText(value) {
   return String(value || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
-    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/[،,:؛]/g, " ").replace(/\\s+/g, " ").trim();
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/[،,:؛]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function numericToken(value) {
@@ -242,22 +242,22 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
 
     // Recover explicit financial facts even if the model omitted their event.
     const fields = [
-      ["shipping", /(?:الشحن|التوصيل)\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/],
-      ["discount", /(?:الخصم|خصم)\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/],
-      ["sourceTotal", /(?:الاجمالي|المجموع)\\s*(?:بتاعي|الخاص بي)?\\s*(?:هو|=|:)?\\s*(\\d+(?:\\.\\d+)?)/]
+      ["shipping", /(?:الشحن|التوصيل)\s*(?:هو|=|:)?\s*(\d+(?:\.\d+)?)/],
+      ["discount", /(?:الخصم|خصم)\s*(?:هو|=|:)?\s*(\d+(?:\.\d+)?)/],
+      ["sourceTotal", /(?:الاجمالي|المجموع)\s*(?:بتاعي|الخاص بي)?\s*(?:هو|=|:)?\s*(\d+(?:\.\d+)?)/]
     ];
     for (const [field, pattern] of fields) {
       if (hasEvent(index, "set_order_field", field)) continue;
       const match = normalized.match(pattern);
       if (!match) continue;
       const amount = Number(match[1]);
-      const quote = text.slice(Math.max(0, text.toLowerCase().indexOf(match[0].split(/\\s+/)[0])));
+      const quote = text.slice(Math.max(0, text.toLowerCase().indexOf(match[0].split(/\s+/)[0])));
       result.push({ type:"set_order_field", orderId:mapItem.orderId, messageIndex:index, field, value:amount, evidence:quote.trim() || text.trim() });
     }
 
     // Recover a plain, explicitly worded quantity correction only when one target item is known.
     if (mapItem.intent === "correct_quantity" && !hasEvent(index, "correct_quantity")) {
-      const match = normalized.match(/(?:قطعه\\s*)?(واحده|واحد|1)\\s+بس\\s+(?:مش|بدل)\\s+(?:اتنين|اثنين|تنين|2)/);
+      const match = normalized.match(/(?:قطعه\s*)?(واحده|واحد|1)\s+بس\s+(?:مش|بدل)\s+(?:اتنين|اثنين|تنين|2)/);
       const priorCount = productCounts.get(mapItem.orderId) || 0;
       if (match && priorCount === 1) {
         const quantity = numericToken(match[1]);
@@ -267,13 +267,13 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
 
     // Recover a simple added item when the message explicitly says add + quantity + product.
     if (mapItem.intent === "add_product" && !hasEvent(index, "add_product")) {
-      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\\s+كمان)?\\s+(?:(?:قطعه)\\s+)?(واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\\s+(.+?)(?=\\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
+      const match = normalized.match(/(?:ضيف|اضيف|زود)(?:\s+كمان)?\s+(?:(?:قطعه)\s+)?(واحده|واحد|1|اتنين|اثنين|تنين|2|ثلاثه|ثلاثة|3)\s+(.+?)(?=\s+(?:لون|اللون|مقاس|المقاس|على نفس|في نفس|بسعر|السعر)|$)/);
       if (match) {
         const quantity = numericToken(match[1]);
         const name = match[2].trim();
         const variantParts = [];
-        const color = normalized.match(/(?:اللون|لون)\\s+([^ ]+)/);
-        const size = normalized.match(/(?:المقاس|مقاس)\\s+([^ ]+)/);
+        const color = normalized.match(/(?:اللون|لون)\s+([^ ]+)/);
+        const size = normalized.match(/(?:المقاس|مقاس)\s+([^ ]+)/);
         if (color) variantParts.push("لون " + color[1]);
         if (size) variantParts.push("مقاس " + size[1]);
         const nameEvidence = text.includes(name) ? name : text.trim();
@@ -295,7 +295,8 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
   const recoveredIndexes = new Set(result.filter(event =>
     ["add_product","correct_quantity","set_order_field"].includes(event.type) && event._deterministic === true
   ).map(event => Number(event.messageIndex)));
-  return result.filter(event => !(event.type === "unresolved" && recoveredIndexes.has(Number(event.messageIndex))));
+  return result.filter(event => !(event.type === "unresolved" &&
+    result.some(other => Number(other.messageIndex) === Number(event.messageIndex) && other.type !== "unresolved")));
 }
 
 export async function analyzeConversationThread({ runModel, thread, extractionPrompt, formatThread }) {
