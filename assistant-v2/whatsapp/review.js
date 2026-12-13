@@ -25,6 +25,9 @@ export function validateHumanReviewedDraft(draft, review = {}) {
 
   if (review.confirmed !== true) errors.push("human_confirmation_required");
   if (!isNonEmpty(review.reviewedBy)) errors.push("reviewer_identity_required");
+  if (order.metadata?.conversationReviewRequired === true && review.conversationReviewed !== true) {
+    errors.push("multi_sender_conversation_review_required");
+  }
 
   for (const field of ["customerName", "phone", "governorate", "address"]) {
     if (!isNonEmpty(customer[field])) errors.push("customer_" + field + "_must_be_confirmed");
