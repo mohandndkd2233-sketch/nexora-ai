@@ -568,37 +568,37 @@ function extractStructuredOrderEvidence(message) {
 
 function extractConversationalProductEvidence(message) {
   const source = normalizeWhatsAppDigits(String(message || ""))
-    .replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g, "");
-  const messages = source.split(/\\[رسالة\\s+\\d+\\]\\s*/i).filter(Boolean);
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  const messages = source.split(/\[رسالة\s+\d+\]\s*/i).filter(Boolean);
   const products = [];
   const normalizeName = value => normalizeArabicText(String(value || "")
     .replace(/[،,؛;].*$/, "")
-    // Arabic words are not reliably handled by JavaScript's ASCII-oriented \\b.
-    .replace(/(?:^|\\s)(?:الواحد|سعر|بسعر|لون|مقاس|المقاس|اللون)(?=\\s|$).*$/i, "")
-    .replace(/^(?:من|عدد)\\s+/i, "")
-    .replace(/\\s+/g, " ").trim());
+    // Arabic words are not reliably handled by JavaScript's ASCII-oriented \b.
+    .replace(/(?:^|\s)(?:الواحد|سعر|بسعر|لون|مقاس|المقاس|اللون)(?=\s|$).*$/i, "")
+    .replace(/^(?:من|عدد)\s+/i, "")
+    .replace(/\s+/g, " ").trim());
   const getVariant = text => {
-    const colorMatch = String(text || "").match(/(?:اللون|لون)\\s*(أسود|اسود|أبيض|ابيض|أحمر|احمر|أزرق|ازرق|أخضر|اخضر|كحلي|زيتي|بيج|رمادي|بني)/i);
-    const sizeMatch = String(text || "").match(/(?:المقاس|مقاس)\\s*(XXL|XL|L|M|S|إكس\\s*لارج|اكس\\s*لارج|لارج|ميديم|سمول)/i);
+    const colorMatch = String(text || "").match(/(?:اللون|لون)\s*(أسود|اسود|أبيض|ابيض|أحمر|احمر|أزرق|ازرق|أخضر|اخضر|كحلي|زيتي|بيج|رمادي|بني)/i);
+    const sizeMatch = String(text || "").match(/(?:المقاس|مقاس)\s*(XXL|XL|L|M|S|إكس\s*لارج|اكس\s*لارج|لارج|ميديم|سمول)/i);
     return [
       colorMatch ? "لون " + colorMatch[1] : "",
       sizeMatch ? "مقاس " + sizeMatch[1] : ""
     ].filter(Boolean).join("، ");
   };
   for (const part of messages) {
-    const lines = part.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+    const lines = part.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const partProducts = [];
     for (const line of lines) {
-      const re = /(?:عايز(?:ة)?|اريد|أريد|اطلب|أطلب|زودلي|زود(?:لي)?|ضيفلي|ضيف(?:لي)?|أضيف(?:لي)?)\\s*(?:(\\d+|واحد|واحدة)\\s*)?(?:من\\s+)?([^،,\\n]+?)(?=\\s*[،,]|$)/giu;
+      const re = /(?:عايز(?:ة)?|اريد|أريد|اطلب|أطلب|زودلي|زود(?:لي)?|ضيفلي|ضيف(?:لي)?|أضيف(?:لي)?)\s*(?:(\d+|واحد|واحدة)\s*)?(?:من\s+)?([^،,\n]+?)(?=\s*[،,]|$)/giu;
       let match;
       while ((match = re.exec(line)) !== null) {
         const quantityText = String(match[1] || "").trim();
-        const quantity = /^\\d+$/.test(quantityText) ? Number(quantityText) :
+        const quantity = /^\d+$/.test(quantityText) ? Number(quantityText) :
           /^(?:واحد|واحدة)$/.test(quantityText) ? 1 : null;
         const name = normalizeName(String(match[2] || "").trim());
         if (!name || /^(?:طلب|الطلب|لو سمحت|من فضلك)$/i.test(name)) continue;
-        const pricePattern = /(?:الواحد|سعر\\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\\s*(?:ب|بـ|بسعر|[:：=])?\\s*(\\d+(?:\\.\\d{1,2})?)/i;
-        const generalPricePattern = /(?:السعر|سعره|سعرها)\\s*[:：=]?\\s*(\\d+(?:\\.\\d{1,2})?)(?:\\s*(?:جنيه|ج\\.م|ج))?/i;
+        const pricePattern = /(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i;
+        const generalPricePattern = /(?:السعر|سعره|سعرها)\s*[:：=]?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:جنيه|ج\.م|ج))?/i;
         const priceMatch = line.match(pricePattern) || line.match(generalPricePattern);
         partProducts.push({
           name,
@@ -616,11 +616,11 @@ function extractConversationalProductEvidence(message) {
     }
     products.push(...partProducts);
   }
-  const correction = source.match(/(?:معلش[،,\\s]*|تصحيح[،,\\s]*|التعديل[،,\\s]*)?(واحد|واحدة|\\d+)\\s+بس\\s+مش\\s+(\\d+)/i);
+  const correction = source.match(/(?:معلش[،,\s]*|تصحيح[،,\s]*|التعديل[،,\s]*)?(واحد|واحدة|\d+)\s+بس\s+مش\s+(\d+)/i);
   return {
     products,
     correctedQuantity: correction
-      ? (/^\\d+$/.test(correction[1]) ? Number(correction[1]) : 1)
+      ? (/^\d+$/.test(correction[1]) ? Number(correction[1]) : 1)
       : null
   };
 }
