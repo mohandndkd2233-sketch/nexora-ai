@@ -274,7 +274,7 @@ export function augmentEventsWithDeterministicFollowups(events, thread, conversa
 
     // Recover a plain, explicitly worded quantity correction only when one target item is known.
     if (mapItem.intent === "correct_quantity") {
-      const match = normalized.match(/(?:قطعه\\s*)?(واحدة|واحده|واحد|1)\\s+بس\\s+(?:مش|بدل)\\s+(?:اتنين|اثنين|تنين|2)/);
+      const match = normalized.match(/(?:قطعه\s*)?(واحدة|واحده|واحد|1)\s+بس\s+(?:مش|بدل)\s+(?:اتنين|اثنين|تنين|2)/);
       const priorCount = productCounts.get(mapItem.orderId) || 0;
       if (match && priorCount === 1) {
         // Replace malformed model output with the explicit, deterministic correction.
