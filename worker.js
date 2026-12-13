@@ -523,7 +523,7 @@ function extractStructuredOrderEvidence(message) {
     /^(?:قيمة\s+)?(?:الخصم|خصم)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
   );
   const sourceTotalLine = lines.find(line =>
-    /^(?:الإجمالي|الاجمالي|اجمالي|إجمالي|المجموع|المبلغ\s+الإجمالي)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
+    /^(?:الإجمالي|الاجمالي|اجمالي|إجمالي|المجموع|المبلغ\s+الإجمالي)(?:\s+(?:بتاعي|الخاص\s+بي|للطلب))?\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
   );
   const amountFromLine = line => {
     const match = String(line || "").match(/(\d+(?:\.\d{1,2})?)/);
@@ -595,8 +595,10 @@ function extractConversationalProductEvidence(message) {
         ].filter(Boolean).join("، ");
         const name = normalizeName(rawName);
         if (!name || /^(?:طلب|الطلب|لو سمحت|من فضلك)$/i.test(name)) continue;
-        const priceMatch = line.match(/(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i) ||
-          line.match(/(?:السعر|سعره|سعرها)\s*[:：=]?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:جنيه|ج\.م|ج))?/i);
+        const pricePattern = /(?:الواحد|سعر\s*(?:القطعة|القطعه|الوحدة)|القطعة|القطعه)\s*(?:ب|بـ|بسعر|[:：=])?\s*(\d+(?:\.\d{1,2})?)/i;
+        const generalPricePattern = /(?:السعر|سعره|سعرها)\s*[:：=]?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:جنيه|ج\.م|ج))?/i;
+        const priceMatch = line.match(pricePattern) || line.match(generalPricePattern) ||
+          part.match(pricePattern) || part.match(generalPricePattern);
         products.push({
           name,
           quantity,
@@ -669,7 +671,8 @@ function applyStructuredOrderEvidence(order, message) {
   if (evidence.shipping !== null) result.shipping = evidence.shipping;
   if (evidence.discount !== null) result.discount = evidence.discount;
   if (evidence.sourceTotal !== null) result.sourceTotal = evidence.sourceTotal;
-  if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
+  if (conversational.products.length) result.note = "";
+  if (evidence.note && !conversational.products.length) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
   return result;
 }
 
