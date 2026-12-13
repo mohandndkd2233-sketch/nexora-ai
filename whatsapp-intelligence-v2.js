@@ -420,12 +420,14 @@ export function validateFinalOrder(order) {
     if (product.unitPrice === null) missing.push("products[" + index + "].unitPrice");
   });
   if (order.shipping === null) missing.push("shipping");
-  if (order.discount === null) missing.push("discount");
+  // Discount is optional: absence is not evidence of a missing field.
+  // For arithmetic only, an unmentioned discount contributes zero without
+  // changing the extracted value (which remains null).
   const canCalculate = (order.products || []).length > 0 &&
     order.products.every(p => Number.isInteger(p.quantity) && p.quantity > 0 && p.unitPrice !== null) &&
-    order.shipping !== null && order.discount !== null;
+    order.shipping !== null;
   const calculatedTotal = canCalculate
-    ? Number((order.products.reduce((sum,p) => sum + p.quantity * p.unitPrice, 0) + order.shipping - order.discount).toFixed(2))
+    ? Number((order.products.reduce((sum,p) => sum + p.quantity * p.unitPrice, 0) + order.shipping - (order.discount ?? 0)).toFixed(2))
     : null;
   const totalMismatch = calculatedTotal !== null && order.sourceTotal !== null &&
     Math.abs(calculatedTotal - order.sourceTotal) > 0.01;
