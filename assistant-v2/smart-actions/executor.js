@@ -7,26 +7,34 @@ const ALLOWED = {
 };
 
 const MAX_BATCH = 100;
+const TRANSITIONS = {
+  invoice: {
+    unpaid: new Set(["paid", "pending"]),
+    pending: new Set(["paid", "unpaid"]),
+    paid: new Set(["unpaid", "pending"])
+  },
+  order: {
+    new: new Set(["processing"]),
+    processing: new Set(["shipped"]),
+    shipped: new Set(["delivered"]),
+    delivered: new Set()
+  }
+};
 
 // This is a server-only orchestration contract. It is not wired to a route or
 // database in this milestone. All adapters must be trusted server functions.
 export async function executeSmartAction({
   authorizationHeader,
   requestId,
-  proposal,
+  proposalToken,
   adapters,
   now = () => new Date().toISOString()
 }) {
   if (!requestId || typeof requestId !== "string") return fail("request_id_required");
-  if (!proposal || proposal.mode !== "proposal_only" || proposal.executionAllowed !== false) {
-    return fail("invalid_proposal");
-  }
-  if (proposal.operation !== "set_status" || !ALLOWED[proposal.recordType]?.has(proposal.targetStatus)) {
-    return fail("unsupported_status_operation");
-  }
+  if (typeof proposalToken !== "string" || !proposalToken) return fail("signed_proposal_required");
 
-  const required = ["verifyIdToken", "getMerchantAccount", "resolveRecordsWithinTenant",
-    "commitStatusChangesWithAudit", "verifyPersistedStatuses"];
+  const required = ["verifyIdToken", "getMerchantAccount", "verifyProposalToken",
+    "resolveRecordsWithinTenant", "commitStatusChangesWithAudit", "verifyPersistedStatuses"];
   if (!adapters || required.some(key => typeof adapters[key] !== "function")) {
     return fail("server_adapter_incomplete");
   }
@@ -37,6 +45,21 @@ export async function executeSmartAction({
     getMerchantAccount: adapters.getMerchantAccount
   });
   if (!actor.authorized) return fail(actor.reason);
+
+  let proposal;
+  try {
+    // Proposal is loaded/verified server-side. Never trust client-supplied filters or target IDs.
+    proposal = await adapters.verifyProposalToken(proposalToken);
+  } catch {
+    return fail("invalid_or_expired_proposal_token");
+  }
+  if (!proposal || proposal.mode !== "proposal_only" || proposal.executionAllowed !== false ||
+      proposal.actorUid !== actor.actorUid) {
+    return fail("invalid_or_unbound_proposal");
+  }
+  if (proposal.operation !== "set_status" || !ALLOWED[proposal.recordType]?.has(proposal.targetStatus)) {
+    return fail("unsupported_status_operation");
+  }
 
   let records;
   try {
@@ -62,6 +85,9 @@ export async function executeSmartAction({
     }
     if (record.status === proposal.targetStatus) continue;
     if (typeof record.status !== "string") return fail("record_status_missing");
+    if (!TRANSITIONS[proposal.recordType]?.[record.status]?.has(proposal.targetStatus)) {
+      return fail("status_transition_not_allowed");
+    }
     changes.push({
       recordId: record.id,
       oldStatus: record.status,
