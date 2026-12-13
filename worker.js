@@ -501,6 +501,9 @@ function extractStructuredOrderEvidence(message) {
   const discountLine = lines.find(line =>
     /^(?:قيمة\s+)?(?:الخصم|خصم)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
   );
+  const sourceTotalLine = lines.find(line =>
+    /^(?:الإجمالي|الاجمالي|اجمالي|إجمالي|المجموع|المبلغ\s+الإجمالي)\s*[:：=]?\s*\d+(?:\.\d{1,2})?\s*(?:جنيه|ج\.م|ج)?$/i.test(line)
+  );
   const amountFromLine = line => {
     const match = String(line || "").match(/(\d+(?:\.\d{1,2})?)/);
     return match ? Number(match[1]) : null;
@@ -529,6 +532,7 @@ function extractStructuredOrderEvidence(message) {
     variantOnly: variantOnlyLine || "",
     discount: discountLine ? amountFromLine(discountLine) : explicitNoDiscount ? 0 : null,
     shipping: shippingLine ? amountFromLine(shippingLine) : explicitShippingZero ? 0 : null,
+    sourceTotal: sourceTotalLine ? amountFromLine(sourceTotalLine) : null,
     note: [
       orderReference ? "مرجع الطلب: " + (orderReference[1] || orderReference[2]) : "",
       equation ? "معادلة السعر الواردة: " + equation[0] : "",
@@ -562,6 +566,7 @@ function applyStructuredOrderEvidence(order, message) {
   });
   result.shipping = evidence.shipping;
   result.discount = evidence.discount;
+  result.sourceTotal = evidence.sourceTotal;
   if (evidence.note) result.note = [String(order.note || "").trim(), evidence.note].filter(Boolean).join(" | ");
   return result;
 }
@@ -722,6 +727,7 @@ function normalizeOrder(order) {
       : [],
     shipping: null,
     discount: null,
+    sourceTotal: null,
     note: typeof order.note === "string" ? order.note.trim() : "",
     missingFields: [],
     warnings: Array.isArray(order.warnings)
@@ -741,6 +747,10 @@ function normalizeOrder(order) {
   if (order.discount !== null && order.discount !== undefined && order.discount !== "") {
     const value = Number(order.discount);
     if (Number.isFinite(value) && value >= 0) normalized.discount = value;
+  }
+  if (order.sourceTotal !== null && order.sourceTotal !== undefined && order.sourceTotal !== "") {
+    const value = Number(order.sourceTotal);
+    if (Number.isFinite(value) && value >= 0) normalized.sourceTotal = value;
   }
 
   const missing = [];
@@ -762,6 +772,22 @@ function normalizeOrder(order) {
 
   if (normalized.shipping === null) missing.push("shipping");
   if (normalized.discount === null) missing.push("discount");
+  if (normalized.sourceTotal !== null && normalized.products.length > 0 &&
+      normalized.products.every(product => product.quantity !== null && Number.isInteger(product.quantity) &&
+        product.quantity > 0 && product.unitPrice !== null) &&
+      normalized.shipping !== null && normalized.discount !== null) {
+    const calculatedTotal = normalized.products.reduce((sum, product) => sum + product.quantity * product.unitPrice, 0) +
+      normalized.shipping - normalized.discount;
+    normalized.calculatedTotal = Number(calculatedTotal.toFixed(2));
+    normalized.totalMismatch = Math.abs(normalized.calculatedTotal - normalized.sourceTotal) > 0.01;
+    if (normalized.totalMismatch) normalized.warnings.push(
+      "تعارض في الإجمالي: إجمالي الرسالة " + normalized.sourceTotal.toFixed(2) +
+      " ج.م، بينما المحسوب من المنتجات والشحن والخصم " + normalized.calculatedTotal.toFixed(2) + " ج.م. يلزم التصحيح قبل الاعتماد."
+    );
+  } else {
+    normalized.calculatedTotal = null;
+    normalized.totalMismatch = false;
+  }
 
   normalized.missingFields = [...new Set(missing)];
   normalized.warnings = [...new Set(normalized.warnings)];
