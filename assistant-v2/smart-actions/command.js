@@ -14,13 +14,14 @@ const STATUS_ALIASES = {
 const FORBIDDEN_TERMS = ["الغاء", "الغي", "الغ", "احذف", "حذف", "استرجاع", "رد المبلغ", "refund", "delete", "cancel"];
 
 function containsForbiddenOperation(normalized) {
+  const padded = " " + normalized + " ";
   return FORBIDDEN_TERMS.some(term => {
     const normalizedTerm = normalizeArabic(term);
-    if (normalizedTerm.includes(" ")) return normalized.includes(normalizedTerm);
-    return new RegExp("(?:^|\\\\s)" + normalizedTerm + "(?=\\\\s|$)", "i").test(normalized);
+    return normalizedTerm.includes(" ")
+      ? normalized.includes(normalizedTerm)
+      : padded.includes(" " + normalizedTerm + " ");
   });
 }
-
 function normalizeArabic(value = "") {
   return String(value)
     .replace(/[أإآ]/g, "ا")
