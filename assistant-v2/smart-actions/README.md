@@ -1,38 +1,35 @@
-# Smart Actions V2 — command contract
-
-This first milestone is a deterministic command resolver only. It does not connect to Firebase, the Store API, a Worker, or merchant data.
+# Smart Actions V2 — command and execution contracts
 
 ## Supported scope
-
-- Order and invoice status changes only. Invoice statuses are limited to paid/unpaid/pending; order statuses are limited to new/processing/shipped/delivered.
+- Order and invoice status changes only.
+- Invoice statuses: paid / unpaid / pending.
+- Order statuses: new / processing / shipped / delivered.
 - Target status must match exactly one allow-listed status.
-- Target must be one named customer or an explicitly bounded collection (for example, all invoices).
+- Target must be one named customer or an explicitly bounded collection.
 - Optional exact customer, governorate and current-status filters are represented in the proposal.
 - Cancellation, deletion, refunds and arbitrary edits are rejected.
 
-## Safety properties
+## Command resolver
+The deterministic command resolver produces proposal-only output. It does not connect to Firebase, the Store API, a Worker, or merchant data. It never claims an action was completed.
 
-Every accepted result is a proposal with `executionAllowed: false`. This module does not resolve database records, infer merchant identity, authorize an actor, write data, or claim that an action was completed.
+## Server execution boundary
+The separate executor is dependency-injected and server-only:
+1. Verify the Firebase ID token and derive tenant UID from the verified identity.
+2. Require an active merchant account.
+3. Verify an opaque signed proposal token and bind it to the authenticated actor.
+4. Resolve exact records within the verified tenant only.
+5. Reject ambiguous targets, cross-tenant records, unsupported or illegal status transitions, and batches over 100.
+6. Commit status changes and audit event atomically with expected-old-status checks and request idempotency.
+7. Reread persisted records and report success only after verification.
 
-A future server executor must independently:
-1. Verify the Firebase ID token and derive the merchant UID from that token.
-2. Validate the actor's active merchant authorization.
-3. Resolve records within that UID only and enforce a maximum affected-record count.
-4. Reject ambiguous names and stale/current-status mismatches.
-5. Apply only server-side allow-listed transitions with concurrency control and idempotency.
-6. Verify persisted status after the write.
-7. Append an audit event with actor UID, tenant UID, record type/ID, old/new status, timestamp, request summary and verification result.
-8. Return exact affected, skipped and rejected counts.
+Audit events include request ID, tenant UID, actor UID, record type, record IDs, old/new statuses, affected count and timestamp.
 
-Never accept a client-provided UID as an authorization boundary. Do not reuse the public customer-link checkout route for assistant actions.
+## Not connected
+No HTTP route, Firebase Admin/REST adapter, Firestore read/write, Store API modification, Worker binding, secret, or production deployment is included. The executor uses injected adapters and mocked test adapters only. The production adapter must satisfy SERVER_INTEGRATION_CONTRACT.md and be independently reviewed before integration.
 
-## Test
-
-Run:
+## Tests
+Run all Smart Actions suites:
 
 ```sh
-node --experimental-default-type=module --test assistant-v2/smart-actions/command.test.js
+node --experimental-default-type=module --test assistant-v2/smart-actions/*.test.js
 ```
-
-
-Regression coverage includes overlapping Arabic status phrases, governorate names, explicit current-status filters, and proposal-only enforcement. Current-status extraction stops before the requested destination status.
