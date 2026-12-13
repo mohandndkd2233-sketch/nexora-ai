@@ -1,0 +1,25 @@
+name: Smart Actions V2 contract tests
+
+on:
+  pull_request:
+    paths:
+      - "assistant-v2/smart-actions/**"
+      - ".github/workflows/smart-actions-v2-tests.yml"
+  push:
+    branches:
+      - "feat/smart-actions-v2-contract"
+      - "feat/smart-actions-v2-authorization-audit"
+    paths:
+      - "assistant-v2/smart-actions/**"
+      - ".github/workflows/smart-actions-v2-tests.yml"
+
+jobs:
+  smart-actions-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Smart Actions V2 contract tests
+        run: node --experimental-default-type=module --test assistant-v2/smart-actions/*.test.js

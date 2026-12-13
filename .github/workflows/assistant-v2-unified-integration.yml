@@ -1,0 +1,21 @@
+name: Assistant V2 unified integration
+on:
+  pull_request:
+    paths:
+      - "assistant-v2/**"
+      - ".github/workflows/assistant-v2-unified-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "assistant-v2/**"
+      - ".github/workflows/assistant-v2-unified-integration.yml"
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run WhatsApp and Smart Actions integration tests
+        run: node --experimental-default-type=module --test assistant-v2/integration/index.test.js
