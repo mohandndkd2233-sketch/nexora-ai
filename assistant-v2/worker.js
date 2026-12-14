@@ -3,7 +3,6 @@ import { resolveSmartActionCommand } from "./smart-actions/command.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const FIREBASE_WEB_API_KEY = "AIzaSyAe930cuMaFr2MgDpKTcr8-aSjNWz18zSo";
-const DEFAULT_STORE_API = "https://nexora-store-api.am9227862.workers.dev";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 
 function cors(request, env) {
@@ -43,10 +42,15 @@ async function verifyActiveMerchant(request, env) {
   if (!identity || identity.disabled || !identity.localId) return { ok: false, status: 401, error: "invalid_or_disabled_account" };
 
   try {
-    const storeApi = String(env.STORE_API_URL || DEFAULT_STORE_API).replace(/\/$/, "");
-    const response = await fetch(storeApi + "/merchant/me", {
+    // Store API is another Worker in this Cloudflare account. Use a service
+    // binding; public fetch to its workers.dev URL can fail with Cloudflare 1042.
+    if (!env.STORE_API || typeof env.STORE_API.fetch !== "function") {
+      return { ok: false, status: 503, error: "store_api_service_binding_missing" };
+    }
+    const response = await env.STORE_API.fetch(new Request("https://nexora-store-api.internal/merchant/me", {
+      method: "GET",
       headers: { authorization: "Bearer " + idToken, accept: "application/json" }
-    });
+    }));
     if (response.status === 401 || response.status === 403) return { ok: false, status: 403, error: "active_merchant_required", diagnostic: { storeApiStatus: response.status } };
     if (!response.ok) {
       let upstreamError = null;
@@ -95,7 +99,8 @@ export default {
         ok: true, service: "nexora-assistant-v2", version: "0.2.0",
         capabilities: { whatsappDraftReview: true, smartActionResolution: true,
           smartActionExecution: "client_firestore_audited", persistence: "existing_app_adapters",
-          aiProvider: false, firebaseIdentityVerification: true, activeMerchantCheck: true }
+          aiProvider: false, firebaseIdentityVerification: true, activeMerchantCheck: true,
+          storeApiServiceBinding: Boolean(env.STORE_API) }
       });
     }
     if (request.method !== "POST") return send(request, env, { ok: false, error: "method_not_allowed" }, 405);
