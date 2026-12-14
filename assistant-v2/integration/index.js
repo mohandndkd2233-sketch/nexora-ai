@@ -6,6 +6,7 @@
  */
 import { parseWhatsAppText } from "../whatsapp/parser.js";
 import { validateHumanReviewedDraft } from "../whatsapp/review.js";
+import { mergeEvidenceBackedExtraction } from "../whatsapp/ai-extractor.js";
 import { resolveSmartActionCommand } from "../smart-actions/command.js";
 import { executeSmartAction } from "../smart-actions/executor.js";
 
@@ -13,9 +14,14 @@ import { executeSmartAction } from "../smart-actions/executor.js";
  * Parse a WhatsApp export and apply supplied human review decisions.
  * This function deliberately has no persistence adapter and can never create orders.
  */
-export function reviewWhatsAppConversation(rawText, reviewsByOrderIndex = {}) {
+export function reviewWhatsAppConversation(rawText, reviewsByOrderIndex = {}, aiExtractionsByOrderIndex = [], aiSummary = null) {
   const parsed = parseWhatsAppText(rawText);
-  const orders = parsed.orders.map((order, index) => {
+  const orders = parsed.orders.map((sourceOrder, index) => {
+    const order = mergeEvidenceBackedExtraction(
+      sourceOrder,
+      aiExtractionsByOrderIndex[index] || null,
+      parsed.segments[index]?.text || ""
+    );
     const review = validateHumanReviewedDraft(
       { mode: parsed.mode, order },
       reviewsByOrderIndex[index] || {}
@@ -31,7 +37,7 @@ export function reviewWhatsAppConversation(rawText, reviewsByOrderIndex = {}) {
   return {
     schemaVersion: "nexora.assistant-v2.integration.v1",
     mode: "draft_only",
-    summary: parsed.summary,
+    summary: { ...parsed.summary, aiExtraction: aiSummary || { provider: "deterministic", attempted: 0, succeeded: 0, skipped: parsed.orders.length, failed: 0 } },
     orders,
     persistenceAllowed: false
   };
