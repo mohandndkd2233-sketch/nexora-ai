@@ -3,7 +3,7 @@
 
 const STATUS_ALIASES = {
   new: ["جديد", "جديدة", "new"],
-  processing: ["قيد التجهيز", "جاري التجهيز", "تحت التجهيز", "processing"],
+  processing: ["قيد التجهيز", "جاري التجهيز", "تحت التجهيز", "قيد التنفيذ", "جاري التنفيذ", "processing"],
   completed: ["مكتمل", "مكتملة", "تم الانتهاء", "completed"],
   paid: ["مدفوعة", "مدفوع", "تم الدفع", "paid"],
   unpaid: ["غير مدفوعة", "غير مدفوع", "لم تدفع", "unpaid"],
@@ -49,12 +49,29 @@ function findStatus(text) {
     .map(item => item.status))];
 }
 
-function captureAfter(text, labels) {
-  const normalized = String(text);
+function captureAfter(text, labels, targetStatuses = []) {
+  const source = String(text);
   for (const label of labels) {
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = normalized.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
-    if (match) return match[1].trim();
+    const escaped = label.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
+    const match = source.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
+    if (!match) continue;
+
+    const words = match[1].trim().split(/\\s+/u).filter(Boolean);
+    const stopPhrases = targetStatuses
+      .flatMap(status => STATUS_ALIASES[status] || [])
+      .map(normalizeArabic)
+      .sort((a, b) => b.length - a.length);
+
+    for (const phrase of stopPhrases) {
+      const phraseWords = phrase.split(/\\s+/u);
+      if (words.length > phraseWords.length &&
+          normalizeArabic(words.slice(-phraseWords.length).join(" ")) === phrase) {
+        words.splice(-phraseWords.length);
+        break;
+      }
+    }
+    const candidate = words.join(" ").trim();
+    if (candidate) return candidate;
   }
   return null;
 }
@@ -87,7 +104,7 @@ export function resolveSmartActionCommand(input) {
   }
 
   const isAll = /(?:^|\s)كل(?:\s|$)|جميع|كافة/.test(normalized);
-  const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"]);
+  const customer = captureAfter(sourceText, ["العميل", "للعميل", "عميل"], statuses);
   const governorate = captureAfter(sourceText, ["محافظة", "المحافظة"]);
   const currentStatuses = [];
   // Optional current-status filter is accepted only when introduced explicitly.
