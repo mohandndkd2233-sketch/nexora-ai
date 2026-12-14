@@ -1,3 +1,11 @@
+> **Current assistant status — 14 Dec 2026:** Active Worker source for Assistant V2 is on `deploy/nexora-assistant-v2`; the separate `cleanup/remove-legacy-ai-engine` branch is not the deployed V2 source. Current hardening branch: `feat/assistant-hardening-2026-12-14`. No production publish or merge is part of this work.
+>
+> **WhatsApp Intelligence:** current V2 route is deterministic and label-based; metadata is kept separate from customer fields; output is draft-only. No AI extraction provider, cloud draft persistence (`wa_drafts`/`wa_imports`), approval-to-Store-API flow, catalog-backed server validation, or duplicate-import persistence is wired yet. Multi-sender conversations are flagged for review rather than safely resolved into independent customer drafts. The 12-hour boundary, stronger evidence validation, Egyptian phone conflict handling, explicit price capture, media/system-line exclusion, and real CI coverage are hardening requirements.
+>
+> **Smart Actions:** deterministic command resolver is in the Worker. The UI calls Store API `POST /merchant/assistant/status-update` for actual invoice/order status changes. Store API verifies Firebase identity and active merchant status, scopes reads by `userId`, commits status changes with an `assistantActionLogs` record atomically, and verifies the audit record. Hardening in progress: strict 50-record cap, duplicate-customer ambiguity rejection, audit before/after + actor/result fields, replay re-read verification, and stable client retry key. No status-update branch changes are deployed.
+>
+> **Firestore collections:** assistant-related live collection evidenced in current Store API/rules is `assistantActionLogs` (merchant create/read, no update/delete). Collections `wa_drafts`, `wa_imports`, `ai_actions`, and `audit_logs` are proposed only; do not assume they exist or add broad Firestore rules before server-side design.
+>
 # NEXORA AI — Complete Project Map
 
 > **Legacy assistant retirement (13 Dec 2026):** On branch `cleanup/remove-legacy-ai-engine`, the old AI Worker source, WhatsApp parser, test suite, root Wrangler config, and old assistant frontend integrations are removed. This is a clean-slate code branch, not a production deployment. The already-deployed Cloudflare Worker remains live until separately decommissioned. Storefront files are preserved.
