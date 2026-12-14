@@ -1353,6 +1353,8 @@ button.addEventListener("click",async()=>{
             orders: numericOrNull(safeTotalsSource.orders),
             paidInvoices: numericOrNull(safeTotalsSource.paidInvoices),
             collectedRevenue: numericOrNull(safeTotalsSource.collectedRevenue),
+            paidInvoices30Days: numericOrNull(safeTotalsSource.paidInvoices30Days),
+            collectedRevenue30Days: numericOrNull(safeTotalsSource.collectedRevenue30Days),
             expensesAvailable: safeTotalsSource.expensesAvailable === true,
             recordedExpenses: numericOrNull(safeTotalsSource.recordedExpenses),
             estimatedCostOfGoodsForPaidOrders: numericOrNull(safeTotalsSource.estimatedCostOfGoodsForPaidOrders),
@@ -1375,6 +1377,12 @@ button.addEventListener("click",async()=>{
           },
           mostOrderedProducts: Array.isArray(sourceContext.mostOrderedProducts)
             ? sourceContext.mostOrderedProducts.slice(0, 8).map(item => ({
+                name: String(item?.name || "منتج غير محدد").slice(0, 70),
+                quantity: Number(item?.quantity) || 0
+              }))
+            : [],
+          mostOrderedProducts30Days: Array.isArray(sourceContext.mostOrderedProducts30Days)
+            ? sourceContext.mostOrderedProducts30Days.slice(0, 8).map(item => ({
                 name: String(item?.name || "منتج غير محدد").slice(0, 70),
                 quantity: Number(item?.quantity) || 0
               }))
@@ -1476,6 +1484,7 @@ button.addEventListener("click",async()=>{
 ستصلك بيانات ملخصة من لوحة التاجر بصيغة JSON. استخدمها للإجابة عن أسئلته حول المبيعات والطلبات والفواتير والمخزون والمصروفات والمنتجات.
 قواعد صارمة:
 - اعتمد فقط على الأرقام والبيانات الموجودة في الملخص أو ما يذكره المستخدم.
+- عند السؤال عن فترة آخر 30 يومًا، استخدم paidInvoices30Days وcollectedRevenue30Days وmostOrderedProducts30Days فقط لهذه المؤشرات؛ لا تستخدم إجماليات كل المدة بدلًا منها. عند السؤال عن الإجمالي العام دون فترة، استخدم paidInvoices وcollectedRevenue وmostOrderedProducts. إذا كانت حقول الفترة غير متاحة، صرّح بذلك ولا تستبدلها بإجمالي كل المدة.
 - لا تخترع أرقاماً أو تواريخ أو أسماء أو أسباباً.
 - إذا كانت البيانات غير كافية، وضح ذلك وحدد المعلومة الناقصة.
 - ميّز بين الإيرادات المحصلة والطلبات، وبين الربح التقديري وصافي الربح المحاسبي.
