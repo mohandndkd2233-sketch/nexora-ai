@@ -15,13 +15,16 @@ const FIELD_LABELS = {
   address: ["العنوان", "عنوان"],
   shipping: ["الشحن", "مصاريف الشحن"],
   discount: ["الخصم"],
+  unitPrice: ["سعر الوحدة", "سعر القطعة", "سعر المنتج", "السعر", "سعر"],
   note: ["ملاحظات", "ملحوظة"]
 };
 
 const ORDER_START = /(?:طلب\s+جديد|بداية\s+طلب|order\s*#?\s*\d+)/iu;
 const TIMESTAMP_PREFIX = /^\s*\[(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^:]{1,100}):\s?(.*)$/u;
 const SIMPLE_TIMESTAMP_PREFIX = /^\s*\[(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\]\s?(.*)$/u;
-const PHONE_RE = /(?:\+?20|0020)?\s*0?1[0125]\d{8}/u;
+const PHONE_RE = /(?:\+?20|0020)?[\s-]*0?1[0125][\s-]*\d{4}[\s-]*\d{4}/u;
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const SYSTEM_MESSAGE_RE = /^(?:<media omitted>|<attached:.*>|<تم استبعاد الوسائط>|\(\s*media omitted\s*\)|تم حذف هذه الرسالة|you deleted this message|this message was deleted|هذه الرسالة محذوفة|.*end-to-end encrypted.*|.*مشفرة بالكامل.*)$/iu;
 
 function clean(value) {
   return String(value ?? "").replace(/[\u200e\u200f\u202a-\u202e]/gu, "").trim();
@@ -36,9 +39,29 @@ function normalizeDigits(value) {
   });
 }
 
+function parseTimestamp(dateText, timeText) {
+  const [day, month, rawYear] = dateText.split(/[\/.-]/u).map(Number);
+  const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+  const [hour, minute, second = 0] = timeText.split(":").map(Number);
+  if (!day || !month || year < 2000 || year > 2099 || hour > 23 || minute > 59 || second > 59) return null;
+  const value = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(value);
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day ? value : null;
+}
+
+function normalizeEgyptianPhone(value) {
+  let digits = normalizeDigits(value).replace(/\D/gu, "");
+  if (digits.startsWith("0020")) digits = digits.slice(4);
+  else if (digits.startsWith("20") && digits.length === 12) digits = digits.slice(2);
+  if (digits.length === 10 && /^1[0125]/u.test(digits)) digits = "0" + digits;
+  return /^01[0125]\d{8}$/u.test(digits) ? digits : null;
+}
+
 function parseLine(rawLine, index) {
   const line = clean(rawLine);
   if (!line) return { kind: "empty", index };
+  if (SYSTEM_MESSAGE_RE.test(line)) return { kind: "system", index };
 
   const match = line.match(TIMESTAMP_PREFIX);
   if (match) {
@@ -49,6 +72,8 @@ function parseLine(rawLine, index) {
       time: match[2],
       sender: clean(match[3]),
       text: clean(match[4]),
+      timestampMs: parseTimestamp(match[1], match[2]),
+      timestampInvalid: parseTimestamp(match[1], match[2]) === null,
       metadata: true
     };
   }
@@ -66,7 +91,6 @@ function parseLine(rawLine, index) {
 
   return { kind: "plain", index, text: line };
 }
-
 function findLabelValue(text, labels) {
   const alternatives = labels
     .slice()
@@ -85,10 +109,8 @@ function fieldRecord(value, source, lineIndex) {
 function extractPhone(text) {
   const normalized = normalizeDigits(text);
   const match = normalized.match(PHONE_RE);
-  if (!match) return null;
-  return match[0].replace(/[\s-]/gu, "");
+  return match ? normalizeEgyptianPhone(match[0]) : null;
 }
-
 function parseExplicitItem(text, lineIndex) {
   const value = clean(text);
   if (!value) return null;
@@ -136,6 +158,7 @@ function makeOrder(messages, groupIndex) {
     confidence: "low",
     unresolved: [],
     evidence: {},
+    conflicts: [],
     metadata: {
       senderIsExportMetadata: sourceSenders.length > 0,
       sourceSenders,
@@ -149,7 +172,9 @@ function makeOrder(messages, groupIndex) {
   };
 
   const pendingItems = [];
+  const phoneCandidates = new Set();
   let lastUnquantifiedItem = null;
+  let lastProductItem = null;
 
   for (const message of messages) {
     const text = message.text;
@@ -162,12 +187,8 @@ function makeOrder(messages, groupIndex) {
         const target = field === "customerName" || field === "phone" ? field : field;
         if (field === "phone") {
           const phone = extractPhone(value);
-          if (phone) {
-            order.customer.phone = phone;
-            order.evidence.phone = fieldRecord(phone, text, message.index);
-          } else {
-            order.unresolved.push({ field: "phone", reason: "label_value_not_valid_phone", evidence: text });
-          }
+          if (phone) phoneCandidates.add(phone);
+          else order.unresolved.push({ field: "phone", reason: "label_value_not_valid_egyptian_phone", evidence: text });
         } else {
           order.customer[target] = value;
           order.evidence[field] = fieldRecord(value, text, message.index);
@@ -180,6 +201,14 @@ function makeOrder(messages, groupIndex) {
         } else {
           order.unresolved.push({ field, reason: "non_numeric_or_ambiguous_value", evidence: text });
         }
+      } else if (field === "unitPrice") {
+        const numeric = normalizeDigits(value).replace(/[,،]/gu, "").match(/^\d+(?:\.\d+)?$/u);
+        if (numeric && lastProductItem) {
+          lastProductItem.unitPrice = Number(numeric[0]);
+          lastProductItem.priceEvidence = text;
+        } else {
+          order.unresolved.push({ field: "unitPrice", reason: "price_not_paired_with_a_product_or_is_ambiguous", evidence: text });
+        }
       } else if (field === "note") {
         order.note = value;
         order.evidence.note = fieldRecord(value, text, message.index);
@@ -191,6 +220,7 @@ function makeOrder(messages, groupIndex) {
       const item = { name: labelledProduct, quantity: null, evidence: text, lineIndex: message.index };
       pendingItems.push(item);
       lastUnquantifiedItem = item;
+      lastProductItem = item;
     }
 
     const labelledQuantity = findLabelValue(text, ["الكمية", "عدد القطع", "العدد"]);
@@ -214,6 +244,8 @@ function makeOrder(messages, groupIndex) {
     order.items.push({
       name: item.name,
       quantity: item.quantity,
+      unitPrice: Number.isFinite(item.unitPrice) ? item.unitPrice : null,
+      priceEvidence: item.priceEvidence || null,
       catalogMatch: null,
       evidence: item.evidence,
       quantityEvidence: item.quantityEvidence || null,
@@ -226,6 +258,17 @@ function makeOrder(messages, groupIndex) {
     if (item.quantity === null) {
       order.unresolved.push({ field: "quantity", reason: "quantity_missing_for_product", evidence: item.evidence });
     }
+  }
+
+  if (phoneCandidates.size === 1) {
+    order.customer.phone = [...phoneCandidates][0];
+    const source = messages.find(message => extractPhone(message.text) === order.customer.phone);
+    if (source) order.evidence.phone = fieldRecord(order.customer.phone, source.text, source.index);
+  } else if (phoneCandidates.size > 1) {
+    order.customer.phone = null;
+    order.evidence.phone = null;
+    order.conflicts.push({ field: "phone", values: [...phoneCandidates], reason: "multiple_valid_phone_numbers" });
+    order.unresolved.push({ field: "phone", reason: "conflicting_phone_numbers_require_merchant_choice" });
   }
 
   if (sourceSenders.length > 1) {
@@ -259,6 +302,8 @@ export function parseWhatsAppText(input) {
   let current = null;
   let metadataLines = 0;
   let ignoredLines = 0;
+  let systemLinesExcluded = 0;
+  let gapBoundaries = 0;
 
   function flush() {
     if (current && current.messages.length) groups.push(current);
@@ -267,22 +312,37 @@ export function parseWhatsAppText(input) {
 
   for (const line of parsed) {
     if (line.kind === "empty") continue;
+    if (line.kind === "system") {
+      systemLinesExcluded += 1;
+      ignoredLines += 1;
+      continue;
+    }
     if (line.kind === "metadata") {
       metadataLines += 1;
       continue;
     }
     if (line.kind === "message") {
       metadataLines += 1;
+      if (SYSTEM_MESSAGE_RE.test(line.text)) {
+        systemLinesExcluded += 1;
+        ignoredLines += 1;
+        continue;
+      }
       const startsNewOrder = ORDER_START.test(line.text);
-      if (startsNewOrder) flush();
+      const lastMessage = current?.messages?.[current.messages.length - 1];
+      const gapStartsNewOrder = Boolean(lastMessage?.timestampMs && line.timestampMs &&
+        line.timestampMs - lastMessage.timestampMs > TWELVE_HOURS_MS);
+      if (startsNewOrder || gapStartsNewOrder) {
+        if (gapStartsNewOrder) gapBoundaries += 1;
+        flush();
+      }
       if (!current) current = { messages: [] };
       const content = line.text.replace(ORDER_START, "").trim();
-      // Preserve sender/timestamp metadata even when the order marker is the
-      // entire message body; otherwise the first export sender disappears.
       current.messages.push({ ...line, text: content });
       continue;
     }
 
+    if (ORDER_START.test(line.text)) flush();
     if (!current) current = { messages: [] };
     current.messages.push(line);
     if (!line.text) ignoredLines += 1;
@@ -301,7 +361,10 @@ export function parseWhatsAppText(input) {
       exportHeaderLinesIsolated: metadataLines,
       ignoredLines,
       guessedFields: 0,
-      catalogMatches: 0
+      catalogMatches: 0,
+      systemLinesExcluded,
+      gapBoundaries,
+      twelveHourGapMs: TWELVE_HOURS_MS
     }
   };
 }
