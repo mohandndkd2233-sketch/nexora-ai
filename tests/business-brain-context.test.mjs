@@ -11,6 +11,6 @@ test("Business Brain worker allowlists explicit 30-day revenue and invoice metri
 
 test("Business Brain worker keeps 30-day top products separate and period-aware", () => {
   assert.match(worker, /mostOrderedProducts30Days: Array\.isArray\(sourceContext\.mostOrderedProducts30Days\)/);
-  assert.match(worker, /mostOrderedProducts30Days only/i);
+  assert.match(worker, /mostOrderedProducts30Days\\s+فقط/);
   assert.match(worker, /آخر 30 يومًا/);
 });
