@@ -6,7 +6,7 @@ const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
 test("Business Brain obtains current data from the authenticated Store API endpoint", () => {
   assert.match(worker, /\/merchant\/assistant\/context/);
-  assert.match(worker, /Authorization: authorization/);
+  assert.match(worker, /"Authorization": authorization/);
   assert.match(worker, /storeSnapshot\?\.source !== "firestore"/);
   assert.match(worker, /tenantUid !== merchantData\.merchant\?\.uid/);
 });
