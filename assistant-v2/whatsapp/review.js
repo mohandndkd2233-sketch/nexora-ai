@@ -44,6 +44,9 @@ export function validateHumanReviewedDraft(draft, review = {}) {
   for (const field of ["customerName", "phone", "governorate", "address"]) {
     if (!isNonEmpty(customer[field])) errors.push("customer_" + field + "_must_be_confirmed");
   }
+  if (isNonEmpty(customer.phone) && !isEgyptianPhone(customer.phone)) {
+    errors.push("customer_phone_must_be_valid_egyptian_mobile");
+  }
 
   if (!Array.isArray(order.items) || order.items.length === 0) {
     errors.push("at_least_one_item_required");
