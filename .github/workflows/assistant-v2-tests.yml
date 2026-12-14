@@ -19,4 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Assistant V2 Worker and integration syntax
+        run: |
+          node --input-type=module --check < assistant-v2/worker.js
+          node --input-type=module --check < assistant-v2/integration/index.js
       - run: node --test tests/assistant-v2.test.mjs
