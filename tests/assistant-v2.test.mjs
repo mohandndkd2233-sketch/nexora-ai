@@ -267,3 +267,23 @@ test("Workers AI cannot prove quantity 2 using the unrelated number 250", () => 
   assert.equal(result.items[0].quantity, null);
   assert.ok(result.unresolved.some(item => item.field === "items.quantity"));
 });
+
+
+test("WhatsApp parses Android AM/PM export headers without mixing date or sender into customer fields", () => {
+  const raw = [
+    "12/14/26, 9:30 PM - +201011111111: اسم العميل: سارة",
+    "12/15/26, 12:30 AM - +201011111111: المنتج: قميص"
+  ].join("\n");
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].customer.customerName, "سارة");
+  assert.equal(result.orders[0].sourceSender, "+201011111111");
+  assert.equal(result.summary.gapBoundaries, 0);
+});
+
+test("WhatsApp parses bracketed iOS export headers with Arabic digits", () => {
+  const raw = "[١٤/١٢/٢٠٢٦, ٢١:٣٠] عميل: اسم العميل: منى";
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders[0].customer.customerName, "منى");
+  assert.equal(result.orders[0].metadata.invalidTimestampCount, 0);
+});
