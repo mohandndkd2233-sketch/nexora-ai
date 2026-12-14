@@ -1355,6 +1355,9 @@ button.addEventListener("click",async()=>{
             collectedRevenue: numericOrNull(safeTotalsSource.collectedRevenue),
             paidInvoices30Days: numericOrNull(safeTotalsSource.paidInvoices30Days),
             collectedRevenue30Days: numericOrNull(safeTotalsSource.collectedRevenue30Days),
+            costOfGoods30Days: numericOrNull(safeTotalsSource.costOfGoods30Days),
+            paidOrderLinesWithUnknownCost30Days: numericOrNull(safeTotalsSource.paidOrderLinesWithUnknownCost30Days),
+            estimatedProfitAfterKnownCostsAndExpenses30Days: numericOrNull(safeTotalsSource.estimatedProfitAfterKnownCostsAndExpenses30Days),
             expensesAvailable: safeTotalsSource.expensesAvailable === true,
             recordedExpenses: numericOrNull(safeTotalsSource.recordedExpenses),
             recordedExpenses30Days: numericOrNull(safeTotalsSource.recordedExpenses30Days),
@@ -1485,7 +1488,7 @@ button.addEventListener("click",async()=>{
 ستصلك بيانات ملخصة من لوحة التاجر بصيغة JSON. استخدمها للإجابة عن أسئلته حول المبيعات والطلبات والفواتير والمخزون والمصروفات والمنتجات.
 قواعد صارمة:
 - اعتمد فقط على الأرقام والبيانات الموجودة في الملخص أو ما يذكره المستخدم.
-- عند السؤال عن فترة آخر 30 يومًا، استخدم paidInvoices30Days وcollectedRevenue30Days وrecordedExpenses30Days وmostOrderedProducts30Days لهذه المؤشرات؛ لا تستخدم إجماليات كل المدة بدلًا منها. عند السؤال عن الإجمالي العام دون فترة، استخدم paidInvoices وcollectedRevenue وrecordedExpenses وmostOrderedProducts. إذا كانت حقول الفترة غير متاحة، صرّح بذلك ولا تستبدلها بإجمالي كل المدة.
+- عند السؤال عن فترة آخر 30 يومًا، استخدم paidInvoices30Days وcollectedRevenue30Days وrecordedExpenses30Days وestimatedProfitAfterKnownCostsAndExpenses30Days وcostOfGoods30Days وpaidOrderLinesWithUnknownCost30Days وmostOrderedProducts30Days لهذه المؤشرات؛ لا تستخدم إجماليات كل المدة بدلًا منها. عند السؤال عن الإجمالي العام دون فترة، استخدم paidInvoices وcollectedRevenue وrecordedExpenses وmostOrderedProducts. إذا كانت حقول الفترة غير متاحة، صرّح بذلك ولا تستبدلها بإجمالي كل المدة.
 - لا تخترع أرقاماً أو تواريخ أو أسماء أو أسباباً.
 - إذا كانت البيانات غير كافية، وضح ذلك وحدد المعلومة الناقصة.
 - ميّز بين الإيرادات المحصلة والطلبات، وبين الربح التقديري وصافي الربح المحاسبي.
