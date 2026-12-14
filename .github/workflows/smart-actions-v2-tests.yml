@@ -9,6 +9,7 @@ on:
     branches:
       - "feat/smart-actions-v2-contract"
       - "feat/smart-actions-v2-authorization-audit"
+      - "deploy/nexora-assistant-v2-worker"
     paths:
       - "assistant-v2/smart-actions/**"
       - ".github/workflows/smart-actions-v2-tests.yml"
