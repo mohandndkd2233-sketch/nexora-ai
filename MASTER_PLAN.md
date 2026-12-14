@@ -1,3 +1,12 @@
+> **Assistant hardening phase — 14 Dec 2026 (current source-of-truth update):** Work is restricted to WhatsApp Intelligence and Smart Actions. Development is isolated on `feat/assistant-hardening-2026-12-14`; no merge or production deployment is authorized by this phase. Earlier assistant checkpoints below are historical and are superseded by this current status:
+> - The deployed Assistant V2 Worker source is under `assistant-v2/` on `deploy/nexora-assistant-v2`, not the cleanup branch. It verifies Firebase identity and active merchant status through the Store API service binding.
+> - `POST /api/whatsapp/review` currently runs a deterministic, label-based parser and human-review validator. It is draft-only: no AI model call, no `wa_drafts`/`wa_imports` persistence, no approval endpoint, and no Store API order creation flow are wired in this V2 path.
+> - `POST /api/smart-actions/resolve` returns a deterministic proposal. The merchant UI then calls the existing Store API route `POST /merchant/assistant/status-update`; this is not the signed-proposal executor contract in `assistant-v2/smart-actions/executor.js`, which remains an unwired orchestration module.
+> - The Store API route already derives the merchant UID from Firebase identity, filters records by `userId`, writes status and an `assistantActionLogs` entry atomically, and rereads the audit document. The hardening branch is tightening the limit to 50, duplicate-name handling, before/after audit fields, and idempotent replay verification. These branch changes are not production-tested.
+> - Invoice status changes requested clearly may execute directly, capped at 50 matching records. Cancellation, deletion, price/data edits, ambiguous customer identity, and ambiguous commands must not execute without the required clarification/confirmation.
+> - Existing automated Assistant V2 tests cover parser/resolver unit cases only. Firestore integration, two-tenant isolation, rate-limit, persistence/replay, and live browser tests remain open.
+> - Do not add paid Claude fallback or new secrets without explicit approval. No secrets belong in browser code.
+>
 # NEXORA AI — MASTER PLAN
 ## Intelligent Business Operating System
 **Last reviewed:** 11 December 2026  
