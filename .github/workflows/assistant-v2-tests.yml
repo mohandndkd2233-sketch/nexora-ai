@@ -5,9 +5,11 @@ on:
     branches:
       - rebuild/assistant-v3-2026-12-13
       - deploy/nexora-assistant-v2
+      - feat/assistant-hardening-2026-12-14
   pull_request:
     branches:
       - main
+      - deploy/nexora-assistant-v2
 
 jobs:
   assistant-v2-tests:
