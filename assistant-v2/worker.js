@@ -1,4 +1,6 @@
 import { reviewWhatsAppConversation } from "./integration/index.js";
+import { parseWhatsAppText } from "./whatsapp/parser.js";
+import { extractWhatsAppSegments } from "./whatsapp/ai-extractor.js";
 import { resolveSmartActionCommand } from "./smart-actions/command.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -99,7 +101,8 @@ export default {
         ok: true, service: "nexora-assistant-v2", version: "0.2.0",
         capabilities: { whatsappDraftReview: true, smartActionResolution: true,
           smartActionExecution: "client_firestore_audited", persistence: "existing_app_adapters",
-          aiProvider: false, firebaseIdentityVerification: true, activeMerchantCheck: true,
+          aiProvider: Boolean(env.AI), aiModel: env.AI ? (env.AI_MODEL || "@cf/meta/llama-3.1-8b-instruct") : null,
+          claudeFallback: false, firebaseIdentityVerification: true, activeMerchantCheck: true,
           storeApiServiceBinding: Boolean(env.STORE_API) }
       });
     }
@@ -120,7 +123,12 @@ export default {
     if (url.pathname === "/api/whatsapp/review") {
       if (typeof body.text !== "string" || body.text.length > 150000)
         return send(request, env, { ok: false, error: "text_required_or_too_large" }, 400);
-      return send(request, env, { ...reviewWhatsAppConversation(body.text, body.reviews || {}), authenticatedUid: auth.uid });
+      const parsed = parseWhatsAppText(body.text);
+      const ai = await extractWhatsAppSegments(env, parsed.segments || []);
+      return send(request, env, {
+        ...reviewWhatsAppConversation(body.text, body.reviews || {}, ai.extractions, ai.summary),
+        authenticatedUid: auth.uid
+      });
     }
     if (url.pathname === "/api/smart-actions/resolve") {
       if (typeof body.commandText !== "string" || body.commandText.length > 4000)
