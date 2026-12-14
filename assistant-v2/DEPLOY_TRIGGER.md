@@ -2,4 +2,4 @@
 
 This file confirms the isolated Assistant V2 deployment branch is connected to Cloudflare.
 
-No production application or legacy Worker behavior is changed by this marker.
+Production rebuild requested after the Cloudflare Workers Builds API token was updated on 2026-12-14. No application runtime behavior is changed by this marker.
