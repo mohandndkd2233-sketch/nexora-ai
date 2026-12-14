@@ -1,3 +1,13 @@
+> **Current assistant status — 14 Dec 2026:** Assistant V2 hardening is being prepared on `feat/assistant-hardening-2026-12-14` across the AI Worker, merchant UI, and Store API repositories. Existing production source remains on `deploy/nexora-assistant-v2`. No merge or Production publish is part of this work.
+>
+> **WhatsApp Intelligence:** V2 review route runs deterministic parsing plus optional Cloudflare Workers AI extraction. Every model-proposed field must carry literal evidence from the message body; unsupported values are dropped, numeric evidence is checked as a number token, and Egyptian mobile numbers are validated. Export sender/date/time metadata is kept separate. Normal two-participant chats (merchant + customer) can use AI; exports with more than two distinct sender labels are conservatively skipped and flagged for human review. Output remains draft-only: no order creation, stock mutation, cloud draft persistence, catalog matching, or approval-to-Store-API flow is implemented. Explicit products/prices/quantities and conflicts remain reviewable; no value is inferred from catalog data.
+>
+> **Smart Actions:** the deterministic resolver and merchant UI send status requests to Store API `POST /merchant/assistant/status-update`. The hardening branch enforces active merchant identity, tenant-scoped reads, a 50-record cap, duplicate-customer ambiguity checks, atomic status + immutable audit writes, before/after and actor/result audit fields, replay-state re-reads, and post-commit reads of every changed record plus the audit record. Cancellation/deletion remains outside the status-only route. The UI's success state depends on the API's verification response. These branch changes are not deployed.
+>
+> **Validation:** AI Worker CI has passed syntax checks and the current unit suite on earlier commits; rerun CI after the latest two-party-chat changes. Store API changes still need dedicated mocked Firestore integration tests and a controlled authenticated merchant end-to-end test. No live merchant data was changed during this work.
+>
+> **Firestore collections:** `assistantActionLogs` is the only assistant-related collection evidenced as implemented. `wa_drafts`, `wa_imports`, `ai_actions`, and `audit_logs` remain proposed only; do not assume they exist or add broad Firestore rules before server-side design.
+>
 # NEXORA AI — Complete Project Map
 
 > **Legacy assistant retirement (13 Dec 2026):** On branch `cleanup/remove-legacy-ai-engine`, the old AI Worker source, WhatsApp parser, test suite, root Wrangler config, and old assistant frontend integrations are removed. This is a clean-slate code branch, not a production deployment. The already-deployed Cloudflare Worker remains live until separately decommissioned. Storefront files are preserved.
@@ -179,3 +189,13 @@ Never place API secrets, service-account credentials, tokens or passwords in thi
 14. Define order-edit behavior for linked invoices, especially paid invoices; current order editing does not automatically reconcile an existing invoice.
 
 **Current status:** support center and Store API support endpoints are committed to GitHub, but they are not yet deployed or production-verified. Store API source is now 2.5.2 / NX-STORE-API-011; customer-link orders now freeze the product purchase cost (`costUnit`) inside each order for profitability reporting. Public checkout decrements stock transactionally at order creation, but cancellation/deletion/editing does not yet reconcile stock; manual and AI-approved orders do not yet adjust stock. Editing an order does not automatically update its linked invoice. These inventory and invoice-consistency gaps remain release checks and must not be described as completed.
+
+## Assistant Center rebuild — isolated work (2026-12-14)
+- Rebuild branch: `rebuild/assistant-v3-2026-12-13`; no production deployment or merge.
+- Confirmed the previous `error code: 1042` was caused by a public fetch from Assistant V2 to another Worker in the same Cloudflare account/zone. Replaced that call with `env.STORE_API.fetch(...)` and declared the `STORE_API` service binding to `nexora-store-api` in the root `wrangler.toml`.
+- This service-binding change is committed but still requires a Cloudflare preview/deployment smoke test. Do not claim production auth is fixed until the binding appears in `/health` and an authenticated merchant request succeeds.
+- WhatsApp integration contract is now rendered from `orders[].draft` and `orders[].review`; sender/timestamp metadata is shown separately and never mapped to customer identity.
+- Parser now preserves sender metadata even when the first timestamped message contains only the order-start marker.
+- Smart Actions resolver now separates an explicit source status from the destination after `إلى`, and strips the destination status from a trailing customer filter.
+- Automated isolated Node tests: 6 passed, 0 failed (WhatsApp metadata separation, unknown values remain unknown, multi-sender review, exact customer extraction, source/destination status separation, forbidden/ambiguous command rejection).
+- Smart Actions execution remains intentionally NOT wired to a server route. Current UI still invokes browser Firestore adapters; the next milestone is trusted tenant-scoped server resolution, atomic status+audit commit, idempotency and persisted-state verification. Do not advertise server-authoritative execution yet.

@@ -1,3 +1,11 @@
+> **Current resume point — 14 Dec 2026:** Work only on Smart Assistant. Three isolated branches have been created:
+> - `mohandndkd2233-sketch/nexora-ai`: `feat/assistant-hardening-2026-12-14` based on `deploy/nexora-assistant-v2`.
+> - `mohandndkd2233-sketch/nexora-store-api`: `feat/assistant-hardening-2026-12-14` based on `main`.
+> - `mohandndkd2233-sketch/NEXORA-`: `feat/assistant-hardening-2026-12-14` based on `main`.
+> No merge or Cloudflare/Pages production deployment is authorized.
+>
+> Source review finding: Assistant V2 WhatsApp route is a deterministic draft-only parser, not a model-backed extraction flow and not connected to draft persistence/approval. Smart Actions UI calls the existing Store API status-update endpoint; the separate signed-proposal executor module is not wired. The Store API currently writes an `assistantActionLogs` record atomically with status changes, but the hardening work is adding the missing 50 cap, ambiguity checks, before/after audit details, and replay verification. Do not mark the sprint complete until tests and PRs exist.
+>
 # NEXORA AI — Session Handoff
 **Last updated:** 11 December 2026
 
