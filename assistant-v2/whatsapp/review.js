@@ -14,11 +14,11 @@ const isEgyptianPhone = value => {
     const persian = "۰۱۲۳۴۵۶۷۸۹";
     const index = arabic.indexOf(ch);
     return String(index >= 0 ? index : persian.indexOf(ch));
-  }).replace(/\\D/gu, "");
+  }).replace(/\D/gu, "");
   if (digits.startsWith("0020")) digits = digits.slice(4);
   else if (digits.startsWith("20") && digits.length === 12) digits = digits.slice(2);
   if (digits.length === 10 && /^1[0125]/u.test(digits)) digits = "0" + digits;
-  return /^01[0125]\\d{8}$/u.test(digits);
+  return /^01[0125]\d{8}$/u.test(digits);
 };
 
 export function validateHumanReviewedDraft(draft, review = {}) {
