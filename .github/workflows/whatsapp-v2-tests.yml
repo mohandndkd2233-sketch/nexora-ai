@@ -27,3 +27,5 @@ jobs:
         run: node --experimental-default-type=module --check worker.js
       - name: Run isolated WhatsApp v2 regression tests
         run: node --experimental-default-type=module --test tests/whatsapp-intelligence-v2.test.mjs
+      - name: Run Business Brain context contract tests
+        run: node --experimental-default-type=module --test tests/business-brain-context.test.mjs
