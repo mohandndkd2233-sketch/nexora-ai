@@ -51,9 +51,9 @@ function literalEvidence(field, sourceText, kind = "text") {
     return { value: phone, evidence };
   }
   const number = Number(value);
-  const normalizedEvidence = normalizeDigits(evidence).replace(/[,،\s]/gu, "");
-  const numberToken = String(number);
-  if (!Number.isFinite(number) || number < 0 || !normalizedEvidence.includes(numberToken)) return { dropped: true };
+  const normalizedEvidence = normalizeDigits(evidence).replace(/[,،]/gu, "");
+  const evidenceNumbers = (normalizedEvidence.match(/\d+(?:\.\d+)?/gu) || []).map(Number);
+  if (!Number.isFinite(number) || number < 0 || !evidenceNumbers.includes(number)) return { dropped: true };
   return { value: number, evidence };
 }
 
@@ -180,7 +180,11 @@ export function mergeEvidenceBackedExtraction(orderInput, extraction, sourceText
 function parseModelResponse(output) {
   let value = output?.response ?? output?.result?.response ?? output;
   if (typeof value === "string") value = JSON.parse(value.trim());
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_model_response");
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      typeof value.segment_has_order !== "boolean" ||
+      typeof value.boundary_uncertain !== "boolean" ||
+      !value.customer || typeof value.customer !== "object" ||
+      !Array.isArray(value.items)) throw new Error("invalid_model_response");
   return value;
 }
 
