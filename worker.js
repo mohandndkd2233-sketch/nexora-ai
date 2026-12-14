@@ -1393,6 +1393,8 @@ button.addEventListener("click",async()=>{
             : [],
           intelligence: {
             recentOrders30Days: Number(sourceIntelligence.recentOrders30Days) || 0,
+            invoiceFallbackRecords30Days: Number(sourceIntelligence.invoiceFallbackRecords30Days) || 0,
+            customerAndDemandRecords30Days: Number(sourceIntelligence.customerAndDemandRecords30Days) || 0,
             delayedProcessingOrders: Array.isArray(sourceIntelligence.delayedProcessingOrders)
               ? sourceIntelligence.delayedProcessingOrders.slice(0, 10).map(item => ({
                   orderId: String(item?.orderId || "").slice(0, 80),
@@ -1414,7 +1416,7 @@ button.addEventListener("click",async()=>{
             governorateDemand30Days: Array.isArray(sourceIntelligence.governorateDemand30Days)
               ? sourceIntelligence.governorateDemand30Days.slice(0, 8).map(item => ({
                   governorate: String(item?.governorate || "غير محدد").slice(0, 60),
-                  ordersCount: Number(item?.ordersCount) || 0
+                  recordsCount: Number(item?.ordersCount) || 0
                 }))
               : [],
             repeatCustomers: Array.isArray(sourceIntelligence.repeatCustomers)
@@ -1485,7 +1487,7 @@ button.addEventListener("click",async()=>{
             role: "system",
             content: `أنت NEXORA Business Brain، مستشار تشغيل وتحليل لمتجر إلكتروني مصري.
 تحدث بالعربية المصرية الواضحة وباختصار عملي.
-ستصلك بيانات ملخصة من لوحة التاجر بصيغة JSON. استخدمها للإجابة عن أسئلته حول المبيعات والطلبات والفواتير والمخزون والمصروفات والمنتجات.
+ستصلك بيانات ملخصة من لوحة التاجر بصيغة JSON. استخدمها للإجابة عن أسئلته حول المبيعات والطلبات والفواتير والمخزون والمصروفات والمنتجات. قد تتضمن مؤشرات العملاء والمحافظات وحركة المنتجات سجلات فواتير مدفوعة غير مرتبطة بوثيقة طلب؛ ميّز بين عدد الطلبات الفعلية وعدد سجلات البيع ولا تخلط بينهما.
 قواعد صارمة:
 - اعتمد فقط على الأرقام والبيانات الموجودة في الملخص أو ما يذكره المستخدم.
 - عند السؤال عن فترة آخر 30 يومًا، استخدم paidInvoices30Days وcollectedRevenue30Days وrecordedExpenses30Days وestimatedProfitAfterKnownCostsAndExpenses30Days وcostOfGoods30Days وpaidOrderLinesWithUnknownCost30Days وmostOrderedProducts30Days لهذه المؤشرات؛ لا تستخدم إجماليات كل المدة بدلًا منها. عند السؤال عن الإجمالي العام دون فترة، استخدم paidInvoices وcollectedRevenue وrecordedExpenses وmostOrderedProducts. إذا كانت حقول الفترة غير متاحة، صرّح بذلك ولا تستبدلها بإجمالي كل المدة.
