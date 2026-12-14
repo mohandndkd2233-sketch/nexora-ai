@@ -1,3 +1,16 @@
+> **Assistant-only hardening sprint — 14 Dec 2026:** Current work is limited to WhatsApp Intelligence and Smart Actions. Work branches are isolated in the AI Worker, Store API, and main app repositories. No Production deployment or merge is authorized.
+>
+> **Verified from source (not equivalent to live testing):**
+> - [x] Assistant V2 worker source exists on `deploy/nexora-assistant-v2`; cleanup branch is not the deployed source.
+> - [x] WhatsApp review route is draft-only and deterministic; it does not persist drafts or create orders.
+> - [x] Smart Actions UI calls the Store API status-update route; server verifies Firebase identity, active merchant and tenant-scoped records.
+> - [x] Store API writes status and audit document atomically and rereads the audit document.
+> - [ ] WhatsApp: strict 12-hour segmentation, no cross-customer merging, valid Egyptian phone conflict handling, evidence validation for every field, explicit prices/shipping/discount, media/system-line counts, catalog match states, draft persistence, import hash idempotency, approval flow through Store API.
+> - [ ] Smart Actions: strict 50-record maximum, reject duplicate customer names without a unique identity, complete before/after audit metadata, verify replayed records after idempotent retries, preview/count behavior, clarification for ambiguous requests, confirmation for cancellation/deletion/other edits.
+> - [ ] Add actual CI tests for the requested WhatsApp, Smart Actions, persistence, failure, and two-tenant security scenarios.
+> - [ ] Verify API behavior with mocked Firestore integration tests; then run live merchant tests only after explicit release approval.
+> - [ ] Open reviewable Pull Requests; do not merge or deploy until the user approves.
+>
 # NEXORA AI — Live Delivery Checklist
 **Last reviewed:** 11 December 2026  
 **Canonical details:** [MASTER_PLAN.md](MASTER_PLAN.md)
