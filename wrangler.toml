@@ -1,0 +1,14 @@
+name = "nexora-assistant-v2"
+main = "assistant-v2/worker.js"
+compatibility_date = "2026-12-13"
+workers_dev = true
+
+[vars]
+STORE_API_URL = "https://nexora-store-api.am9227862.workers.dev"
+
+[observability]
+enabled = true
+
+[[services]]
+binding = "STORE_API"
+service = "nexora-store-api"
