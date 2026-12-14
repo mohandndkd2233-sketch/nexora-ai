@@ -8,6 +8,18 @@
 const isNonEmpty = value => typeof value === "string" && value.trim().length > 0;
 const isPositiveInteger = value => Number.isInteger(value) && value > 0 && value <= 999;
 const isNonNegativeAmount = value => Number.isFinite(value) && value >= 0;
+const isEgyptianPhone = value => {
+  let digits = String(value ?? "").replace(/[٠-٩۰-۹]/gu, ch => {
+    const arabic = "٠١٢٣٤٥٦٧٨٩";
+    const persian = "۰۱۲۳۴۵۶۷۸۹";
+    const index = arabic.indexOf(ch);
+    return String(index >= 0 ? index : persian.indexOf(ch));
+  }).replace(/\\D/gu, "");
+  if (digits.startsWith("0020")) digits = digits.slice(4);
+  else if (digits.startsWith("20") && digits.length === 12) digits = digits.slice(2);
+  if (digits.length === 10 && /^1[0125]/u.test(digits)) digits = "0" + digits;
+  return /^01[0125]\\d{8}$/u.test(digits);
+};
 
 export function validateHumanReviewedDraft(draft, review = {}) {
   const errors = [];
