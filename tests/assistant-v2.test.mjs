@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
+import { resolveSmartActionCommand } from "../assistant-v2/smart-actions/command.js";
 
 test("WhatsApp export sender metadata is not treated as customer identity", () => { // regression: order marker line keeps sender
   const raw = [
@@ -61,4 +62,31 @@ test("multiple sender exports require human review and never merge sender labels
   assert.equal(draft.customer.customerName, "عميل أول");
   assert.deepEqual(draft.metadata.sourceSenders, ["+201011111111", "+201022222222"]);
   assert.ok(draft.unresolved.some(item => item.field === "conversation"));
+});
+
+
+test("Smart Actions extracts exact customer name before trailing target status", () => {
+  const result = resolveSmartActionCommand("حوّل فواتير العميل أحمد مدفوعة");
+  assert.equal(result.accepted, true);
+  assert.equal(result.recordType, "invoice");
+  assert.equal(result.targetStatus, "paid");
+  assert.equal(result.filters.customerNameExact, "أحمد");
+});
+
+test("Smart Actions separates source order status from destination status", () => {
+  const result = resolveSmartActionCommand("حوّل كل الطلبات قيد التنفيذ إلى مكتملة");
+  assert.equal(result.accepted, true);
+  assert.equal(result.recordType, "order");
+  assert.equal(result.targetStatus, "completed");
+  assert.deepEqual(result.filters, {});
+});
+
+test("Smart Actions rejects cancellation and ambiguous target statuses", () => {
+  const cancelled = resolveSmartActionCommand("ألغِ كل الفواتير");
+  assert.equal(cancelled.accepted, false);
+  assert.equal(cancelled.reason, "unsupported_mutation");
+
+  const ambiguous = resolveSmartActionCommand("حوّل كل الطلبات قيد التنفيذ مكتملة");
+  assert.equal(ambiguous.accepted, false);
+  assert.equal(ambiguous.reason, "ambiguous_target_status");
 });
