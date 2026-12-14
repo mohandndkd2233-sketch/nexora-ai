@@ -8,6 +8,8 @@ test("Business Brain worker allowlists explicit 30-day financial metrics", () =>
   assert.match(worker, /paidInvoices30Days: numericOrNull\(safeTotalsSource\.paidInvoices30Days\)/);
   assert.match(worker, /collectedRevenue30Days: numericOrNull\(safeTotalsSource\.collectedRevenue30Days\)/);
   assert.match(worker, /recordedExpenses30Days: numericOrNull\(safeTotalsSource\.recordedExpenses30Days\)/);
+  assert.match(worker, /estimatedProfitAfterKnownCostsAndExpenses30Days: numericOrNull\(safeTotalsSource\.estimatedProfitAfterKnownCostsAndExpenses30Days\)/);
+  assert.match(worker, /paidOrderLinesWithUnknownCost30Days: numericOrNull\(safeTotalsSource\.paidOrderLinesWithUnknownCost30Days\)/);
 });
 
 test("Business Brain worker keeps 30-day top products separate and period-aware", () => {
