@@ -10,6 +10,12 @@
 >
 > **Cost and data safety:** keep the current free/low-cost architecture; do not send real customer conversations to synthetic-only/free-tier AI experiments. Never place secrets, service-account credentials or tokens in this document.
 >
+> **Main application audit — 14 Dec 2026:** Audited the production entry page and section wiring for Dashboard, Orders, Products, Customers, Customer Links, Finance, Invoices, Reports, Support, Settings, and Assistant. Fixed two live integration defects in main repo commit `a530ec60f261898cdd6db397433b9b9dbc7f6246`: Settings previously looked for the wrong Firebase Auth global (`firebaseAuth` instead of `nexoraAuth`), and Assistant V2 was loaded twice while its Store API base URL was initialized after the script. Settings now uses the current Firebase session and refreshes on auth changes; Assistant V2 loads once, after its production API URL is set. Cache-busting versions were refreshed.
+>
+> **Validation:** Main frontend JavaScript syntax, Assistant V2 UI/review tests, Assistant V2 client syntax, page/navigation regression tests, and Cloudflare Pages preview checks for both `nexora` and `nexora-owner-control` all passed before merge. Production Pages deployment checks are being verified after merge.
+>
+> **Known limitation:** Settings are still stored per merchant in the current browser's localStorage; they are not yet synchronized across devices through Firestore. Static/CI checks do not replace authenticated merchant end-to-end testing of live order creation, stock decrement, invoice status transitions, printing/export, and support ticket lifecycle.
+>
 # NEXORA AI — Complete Project Map
 
 > **Legacy assistant retirement (13 Dec 2026):** On branch `cleanup/remove-legacy-ai-engine`, the old AI Worker source, WhatsApp parser, test suite, root Wrangler config, and old assistant frontend integrations are removed. This is a clean-slate code branch, not a production deployment. The already-deployed Cloudflare Worker remains live until separately decommissioned. Storefront files are preserved.
