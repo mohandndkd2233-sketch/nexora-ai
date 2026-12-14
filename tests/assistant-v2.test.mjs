@@ -90,3 +90,11 @@ test("Smart Actions rejects cancellation and ambiguous target statuses", () => {
   assert.equal(ambiguous.accepted, false);
   assert.equal(ambiguous.reason, "ambiguous_target_status");
 });
+
+test("Smart Actions extracts customer name when الي separates the target status", () => {
+  const result = resolveSmartActionCommand("غير حالة فاتورة العميل إختبار نيكسورا الي مدفوعه");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.recordType, "invoice");
+  assert.equal(result.targetStatus, "paid");
+  assert.equal(result.filters.customerNameExact, "إختبار نيكسورا");
+});
