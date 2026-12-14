@@ -53,7 +53,7 @@ function captureAfter(text, labels, targetStatuses = []) {
   const source = String(text);
   for (const label of labels) {
     const escaped = label.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
-    const match = source.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
+    const match = source.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|الي|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
     if (!match) continue;
 
     const words = match[1].trim().split(/\s+/u).filter(Boolean);
