@@ -56,14 +56,14 @@ function captureAfter(text, labels, targetStatuses = []) {
     const match = source.match(new RegExp("(?:^|\\s)" + escaped + "\\s*[:：]?\\s+([^،,؛;\\n]+?)(?=\\s+(?:إلى|الى|للحالة|الحالة الجديدة|بالحالة)\\s+|$)", "i"));
     if (!match) continue;
 
-    const words = match[1].trim().split(/\\s+/u).filter(Boolean);
+    const words = match[1].trim().split(/\s+/u).filter(Boolean);
     const stopPhrases = targetStatuses
       .flatMap(status => STATUS_ALIASES[status] || [])
       .map(normalizeArabic)
       .sort((a, b) => b.length - a.length);
 
     for (const phrase of stopPhrases) {
-      const phraseWords = phrase.split(/\\s+/u);
+      const phraseWords = phrase.split(/\s+/u);
       if (words.length > phraseWords.length &&
           normalizeArabic(words.slice(-phraseWords.length).join(" ")) === phrase) {
         words.splice(-phraseWords.length);
