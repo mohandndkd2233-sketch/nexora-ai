@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseWhatsAppText } from "../assistant-v2/whatsapp/parser.js";
 import { validateHumanReviewedDraft } from "../assistant-v2/whatsapp/review.js";
+import { mergeEvidenceBackedExtraction, extractWhatsAppSegments } from "../assistant-v2/whatsapp/ai-extractor.js";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
 import { resolveSmartActionCommand } from "../assistant-v2/smart-actions/command.js";
 
@@ -191,4 +192,58 @@ test("WhatsApp human review rejects invalid Egyptian phone numbers", () => {
   );
   assert.equal(result.valid, false);
   assert.ok(result.errors.includes("customer_phone_must_be_valid_egyptian_mobile"));
+});
+
+
+test("Workers AI extraction accepts only values with literal source evidence", () => {
+  const base = {
+    customer: { customerName: null, phone: null, governorate: null, area: null, address: null },
+    items: [], shipping: null, discount: null, note: null,
+    evidence: {}, conflicts: [], unresolved: [], confidence: "incomplete"
+  };
+  const source = "اسمي سارة ورقمي 01012345678 وعايزة قميص عدد 2 بسعر 250";
+  const result = mergeEvidenceBackedExtraction(base, {
+    segment_has_order: true,
+    boundary_uncertain: false,
+    customer: {
+      customerName: { value: "سارة", evidence: "اسمي سارة" },
+      phone: { value: "01012345678", evidence: "رقمي 01012345678" },
+      governorate: { value: "الإسكندرية", evidence: "القاهرة" }
+    },
+    items: [{
+      productText: { value: "قميص", evidence: "عايزة قميص" },
+      quantity: { value: 2, evidence: "عدد 2" },
+      unitPrice: { value: 250, evidence: "بسعر 250" }
+    }]
+  }, source);
+  assert.equal(result.customer.customerName, "سارة");
+  assert.equal(result.customer.phone, "01012345678");
+  assert.equal(result.customer.governorate, null);
+  assert.equal(result.items[0].name, "قميص");
+  assert.equal(result.items[0].quantity, 2);
+  assert.equal(result.items[0].unitPrice, 250);
+  assert.ok(result.unresolved.some(item => item.field === "governorate"));
+});
+
+test("Workers AI is optional and safely falls back to deterministic drafts", async () => {
+  const result = await extractWhatsAppSegments({}, [{ text: "طلب تجريبي", senderCount: 1 }]);
+  assert.equal(result.summary.provider, "deterministic");
+  assert.equal(result.summary.attempted, 0);
+  assert.equal(result.extractions.length, 0);
+});
+
+test("Workers AI skips multi-sender segments and never invokes paid Claude fallback", async () => {
+  let calls = 0;
+  const env = {
+    AI_MODEL: "test-model",
+    AI: { run: async () => { calls += 1; return { response: JSON.stringify({ segment_has_order: false, boundary_uncertain: false }) }; } }
+  };
+  const result = await extractWhatsAppSegments(env, [
+    { text: "رسائل عميل واحد", senderCount: 1 },
+    { text: "رسائل مختلطة", senderCount: 2 }
+  ]);
+  assert.equal(calls, 1);
+  assert.equal(result.summary.provider, "workers_ai");
+  assert.equal(result.summary.claudeFallback, false);
+  assert.equal(result.summary.skipped, 1);
 });
