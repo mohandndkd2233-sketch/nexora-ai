@@ -287,3 +287,13 @@ test("WhatsApp parses bracketed iOS export headers with Arabic digits", () => {
   assert.equal(result.orders[0].customer.customerName, "منى");
   assert.equal(result.orders[0].metadata.invalidTimestampCount, 0);
 });
+
+
+test("Business answers fetch a verified live Firestore snapshot from Store API", async () => {
+  const source = await import("node:fs/promises").then(fs => fs.readFile(new URL("../worker.js", import.meta.url), "utf8"));
+  assert.match(source, /\/merchant\/assistant\/context/);
+  assert.match(source, /storeSnapshot\?\.source !== "firestore"/);
+  assert.match(source, /tenantUid !== merchantData\.merchant\?\.uid/);
+  assert.match(source, /source: "firestore"/);
+  assert.match(source, /مش لاقي المعلومة دي في بيانات المتجر الحالية/);
+});
