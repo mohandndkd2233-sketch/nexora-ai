@@ -232,15 +232,15 @@ test("Workers AI is optional and safely falls back to deterministic drafts", asy
   assert.equal(result.extractions.length, 0);
 });
 
-test("Workers AI skips multi-sender segments and never invokes paid Claude fallback", async () => {
+test("Workers AI accepts a normal two-participant chat, skips mixed multi-customer segments, and never invokes paid Claude fallback", async () => {
   let calls = 0;
   const env = {
     AI_MODEL: "test-model",
     AI: { run: async () => { calls += 1; return { response: JSON.stringify({ segment_has_order: false, boundary_uncertain: false }) }; } }
   };
   const result = await extractWhatsAppSegments(env, [
-    { text: "رسائل عميل واحد", senderCount: 1 },
-    { text: "رسائل مختلطة", senderCount: 2 }
+    { text: "محادثة بين التاجر والعميل", senderCount: 2 },
+    { text: "تصدير مختلط لعدة عملاء", senderCount: 3 }
   ]);
   assert.equal(calls, 1);
   assert.equal(result.summary.provider, "workers_ai");
