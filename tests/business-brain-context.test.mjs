@@ -25,3 +25,10 @@ test("Business Brain keeps invoice fallback record counts and avoids calling the
   assert.ok(worker.includes("recordsCount: Number(item?.ordersCount)"));
   assert.ok(worker.includes("عدد الطلبات الفعلية وعدد سجلات البيع"));
 });
+
+test("Business Brain keeps invoice fallback record counts and avoids calling them orders", () => {
+  assert.ok(worker.includes("invoiceFallbackRecords30Days"));
+  assert.ok(worker.includes("customerAndDemandRecords30Days"));
+  assert.ok(worker.includes("recordsCount: Number(item?.ordersCount)"));
+  assert.ok(worker.includes("عدد الطلبات الفعلية وعدد سجلات البيع"));
+});
