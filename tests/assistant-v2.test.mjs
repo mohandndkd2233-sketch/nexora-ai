@@ -247,3 +247,23 @@ test("Workers AI skips multi-sender segments and never invokes paid Claude fallb
   assert.equal(result.summary.claudeFallback, false);
   assert.equal(result.summary.skipped, 1);
 });
+
+
+test("Workers AI cannot prove quantity 2 using the unrelated number 250", () => {
+  const base = {
+    customer: { customerName: null, phone: null, governorate: null, area: null, address: null },
+    items: [], shipping: null, discount: null, note: null,
+    evidence: {}, conflicts: [], unresolved: [], confidence: "incomplete"
+  };
+  const result = mergeEvidenceBackedExtraction(base, {
+    segment_has_order: true,
+    boundary_uncertain: false,
+    customer: {},
+    items: [{
+      productText: { value: "قميص", evidence: "عايزة قميص" },
+      quantity: { value: 2, evidence: "سعر 250" }
+    }]
+  }, "عايزة قميص وسعر 250");
+  assert.equal(result.items[0].quantity, null);
+  assert.ok(result.unresolved.some(item => item.field === "items.quantity"));
+});
