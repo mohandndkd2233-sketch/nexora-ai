@@ -174,6 +174,12 @@ function makeOrder(messages, groupIndex) {
 
   const pendingItems = [];
   const phoneCandidates = new Set();
+  const fieldCandidates = new Map();
+  const addCandidate = (field, value, evidence, lineIndex) => {
+    const list = fieldCandidates.get(field) || [];
+    if (!list.some(item => item.value === value)) list.push({ value, evidence, lineIndex });
+    fieldCandidates.set(field, list);
+  };
   let lastUnquantifiedItem = null;
   let lastProductItem = null;
 
@@ -191,22 +197,23 @@ function makeOrder(messages, groupIndex) {
           if (phone) phoneCandidates.add(phone);
           else order.unresolved.push({ field: "phone", reason: "label_value_not_valid_egyptian_phone", evidence: text });
         } else {
-          order.customer[target] = value;
-          order.evidence[field] = fieldRecord(value, text, message.index);
+          addCandidate(field, value, text, message.index);
         }
       } else if (field === "shipping" || field === "discount") {
         const numeric = normalizeDigits(value).match(/^\d+(?:\.\d+)?$/u);
         if (numeric) {
-          order[field] = Number(numeric[0]);
-          order.evidence[field] = fieldRecord(order[field], text, message.index);
+          addCandidate(field, Number(numeric[0]), text, message.index);
         } else {
           order.unresolved.push({ field, reason: "non_numeric_or_ambiguous_value", evidence: text });
         }
       } else if (field === "unitPrice") {
         const numeric = normalizeDigits(value).replace(/[,،]/gu, "").match(/^\d+(?:\.\d+)?$/u);
         if (numeric && lastProductItem) {
-          lastProductItem.unitPrice = Number(numeric[0]);
-          lastProductItem.priceEvidence = text;
+          const amount = Number(numeric[0]);
+          lastProductItem.priceCandidates = lastProductItem.priceCandidates || [];
+          if (!lastProductItem.priceCandidates.includes(amount)) lastProductItem.priceCandidates.push(amount);
+          lastProductItem.unitPrice = lastProductItem.priceCandidates.length === 1 ? amount : null;
+          lastProductItem.priceEvidence = lastProductItem.priceCandidates.length === 1 ? text : null;
         } else {
           order.unresolved.push({ field: "unitPrice", reason: "price_not_paired_with_a_product_or_is_ambiguous", evidence: text });
         }
@@ -247,6 +254,7 @@ function makeOrder(messages, groupIndex) {
       quantity: item.quantity,
       unitPrice: Number.isFinite(item.unitPrice) ? item.unitPrice : null,
       priceEvidence: item.priceEvidence || null,
+      priceConflict: (item.priceCandidates || []).length > 1,
       catalogMatch: null,
       evidence: item.evidence,
       quantityEvidence: item.quantityEvidence || null,
@@ -258,6 +266,29 @@ function makeOrder(messages, groupIndex) {
     });
     if (item.quantity === null) {
       order.unresolved.push({ field: "quantity", reason: "quantity_missing_for_product", evidence: item.evidence });
+    }
+  }
+
+  for (const field of ["customerName", "governorate", "area", "address", "shipping", "discount"]) {
+    const candidates = fieldCandidates.get(field) || [];
+    if (candidates.length === 1) {
+      const value = candidates[0].value;
+      if (["shipping", "discount"].includes(field)) order[field] = value;
+      else order.customer[field] = value;
+      order.evidence[field] = fieldRecord(value, candidates[0].evidence, candidates[0].lineIndex);
+    } else if (candidates.length > 1) {
+      if (["shipping", "discount"].includes(field)) order[field] = null;
+      else order.customer[field] = null;
+      order.evidence[field] = null;
+      order.conflicts.push({ field, values: candidates.map(item => item.value), reason: "multiple_explicit_values" });
+      order.unresolved.push({ field, reason: "conflicting_explicit_values_require_merchant_choice" });
+    }
+  }
+
+  for (const item of pendingItems) {
+    if ((item.priceCandidates || []).length > 1) {
+      order.conflicts.push({ field: "unitPrice", values: item.priceCandidates, reason: "multiple_explicit_prices_for_same_product" });
+      order.unresolved.push({ field: "unitPrice", reason: "conflicting_product_prices_require_merchant_choice" });
     }
   }
 
