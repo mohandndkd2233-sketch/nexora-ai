@@ -105,7 +105,7 @@ test("WhatsApp starts a new draft after a 12-hour timestamp gap", () => {
   const raw = [
     "[14/12/2026, 09:00] +201011111111: اسم العميل: سارة",
     "[14/12/2026, 22:30] +201011111111: اسم العميل: سارة"
-  ].join("\\n");
+  ].join("\n");
   const result = parseWhatsAppText(raw);
   assert.equal(result.orders.length, 2);
   assert.equal(result.summary.gapBoundaries, 1);
@@ -115,7 +115,7 @@ test("WhatsApp media placeholders are excluded and counted", () => {
   const raw = [
     "[14/12/2026, 09:00] +201011111111: <Media omitted>",
     "[14/12/2026, 09:01] +201011111111: اسم العميل: سارة"
-  ].join("\\n");
+  ].join("\n");
   const result = parseWhatsAppText(raw);
   assert.equal(result.summary.systemLinesExcluded, 1);
   assert.equal(result.orders.length, 1);
@@ -132,7 +132,7 @@ test("WhatsApp does not choose between multiple valid phone numbers", () => {
   const raw = [
     "رقم الهاتف: 01012345678",
     "رقم الهاتف: 01112345678"
-  ].join("\\n");
+  ].join("\n");
   const result = parseWhatsAppText(raw);
   assert.equal(result.orders[0].customer.phone, null);
   assert.equal(result.orders[0].conflicts[0].field, "phone");
@@ -144,7 +144,7 @@ test("WhatsApp preserves an explicitly stated unit price with its evidence", () 
     "المنتج: قميص",
     "الكمية: 2",
     "سعر الوحدة: 250"
-  ].join("\\n");
+  ].join("\n");
   const result = parseWhatsAppText(raw);
   assert.equal(result.orders[0].items[0].unitPrice, 250);
   assert.equal(result.orders[0].items[0].priceEvidence, "سعر الوحدة: 250");
