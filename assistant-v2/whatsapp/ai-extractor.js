@@ -204,7 +204,9 @@ export async function extractWhatsAppSegments(env, segments) {
   let skipped = 0;
 
   for (let index = 0; index < segments.length; index += 1) {
-    if (index >= MAX_AI_SEGMENTS || segments[index]?.senderCount > 1) {
+    // A normal exported one-to-one WhatsApp chat has two participant labels (merchant + customer).
+    // Skip only exports with more than two distinct senders, which may contain mixed customers.
+    if (index >= MAX_AI_SEGMENTS || segments[index]?.senderCount > 2) {
       extractions.push(null);
       skipped += 1;
       continue;
