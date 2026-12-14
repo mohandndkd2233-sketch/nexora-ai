@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseWhatsAppText } from "../assistant-v2/whatsapp/parser.js";
+import { validateHumanReviewedDraft } from "../assistant-v2/whatsapp/review.js";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
 import { resolveSmartActionCommand } from "../assistant-v2/smart-actions/command.js";
 
@@ -148,4 +149,46 @@ test("WhatsApp preserves an explicitly stated unit price with its evidence", () 
   const result = parseWhatsAppText(raw);
   assert.equal(result.orders[0].items[0].unitPrice, 250);
   assert.equal(result.orders[0].items[0].priceEvidence, "سعر الوحدة: 250");
+});
+
+
+test("WhatsApp conflicting customer, shipping and item prices remain unresolved", () => {
+  const raw = [
+    "اسم العميل: سارة",
+    "اسم العميل: منى",
+    "الشحن: 30",
+    "الشحن: 40",
+    "المنتج: قميص",
+    "الكمية: 2",
+    "سعر الوحدة: 200",
+    "سعر الوحدة: 250"
+  ].join("\n");
+  const draft = parseWhatsAppText(raw).orders[0];
+  assert.equal(draft.customer.customerName, null);
+  assert.equal(draft.shipping, null);
+  assert.equal(draft.items[0].unitPrice, null);
+  assert.ok(draft.conflicts.some(item => item.field === "customerName"));
+  assert.ok(draft.conflicts.some(item => item.field === "shipping"));
+  assert.ok(draft.conflicts.some(item => item.field === "unitPrice"));
+});
+
+test("WhatsApp human review rejects invalid Egyptian phone numbers", () => {
+  const result = validateHumanReviewedDraft(
+    { mode: "draft_only", order: { items: [{}], metadata: {} } },
+    {
+      confirmed: true,
+      reviewedBy: "verified-merchant",
+      customer: {
+        customerName: "عميل تجريبي",
+        phone: "12345",
+        governorate: "القاهرة",
+        address: "شارع تجريبي"
+      },
+      items: [{ catalogProductId: "product-1", quantity: 1, unitPrice: 100 }],
+      shippingFee: 0,
+      discount: 0
+    }
+  );
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("customer_phone_must_be_valid_egyptian_mobile"));
 });
