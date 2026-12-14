@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
 
-test("WhatsApp export sender metadata is not treated as customer identity", () => {
+test("WhatsApp export sender metadata is not treated as customer identity", () => { // regression: order marker line keeps sender
   const raw = [
     "[12/12/2026, 10:00] +201011111111: طلب جديد",
     "اسم العميل: عميل تجريبي",
