@@ -20,8 +20,8 @@ const FIELD_LABELS = {
 };
 
 const ORDER_START = /(?:طلب\s+جديد|بداية\s+طلب|order\s*#?\s*\d+)/iu;
-const TIMESTAMP_PREFIX = /^\s*\[(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^:]{1,100}):\s?(.*)$/u;
-const SIMPLE_TIMESTAMP_PREFIX = /^\s*\[(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\]\s?(.*)$/u;
+const TIMESTAMP_PREFIX = /^\s*\[?([0-9٠-٩۰-۹]{1,4}[\/.-][0-9٠-٩۰-۹]{1,2}[\/.-][0-9٠-٩۰-۹]{1,4})[,،]\s*([0-9٠-٩۰-۹]{1,2}:[0-9٠-٩۰-۹]{2}(?::[0-9٠-٩۰-۹]{2})?)(?:\s*([AaPp]\.?[Mm]\.?|ص|م))?\]?\s*(?:[-–]\s*)?([^:]{1,100}):\s?(.*)$/iu;
+const SIMPLE_TIMESTAMP_PREFIX = /^\s*\[?([0-9٠-٩۰-۹]{1,4}[\/.-][0-9٠-٩۰-۹]{1,2}[\/.-][0-9٠-٩۰-۹]{1,4})[,،]\s*([0-9٠-٩۰-۹]{1,2}:[0-9٠-٩۰-۹]{2}(?::[0-9٠-٩۰-۹]{2})?)(?:\s*([AaPp]\.?[Mm]\.?|ص|م))?\]?\s*(.*)$/iu;
 const PHONE_RE = /(?:\+?20|0020)?[\s-]*0?1[0125][\s-]*\d{4}[\s-]*\d{4}/u;
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 const SYSTEM_MESSAGE_RE = /^(?:<media omitted>|<attached:.*>|<تم استبعاد الوسائط>|\(\s*media omitted\s*\)|تم حذف هذه الرسالة|you deleted this message|this message was deleted|هذه الرسالة محذوفة|.*end-to-end encrypted.*|.*مشفرة بالكامل.*)$/iu;
@@ -39,15 +39,29 @@ function normalizeDigits(value) {
   });
 }
 
-function parseTimestamp(dateText, timeText) {
-  const [day, month, rawYear] = dateText.split(/[\/.-]/u).map(Number);
-  const year = rawYear < 100 ? 2000 + rawYear : rawYear;
-  const [hour, minute, second = 0] = timeText.split(":").map(Number);
-  if (!day || !month || year < 2000 || year > 2099 || hour > 23 || minute > 59 || second > 59) return null;
-  const value = Date.UTC(year, month - 1, day, hour, minute, second);
+function parseTimestamp(dateText, timeText, meridiem) {
+  const [first, second, third] = normalizeDigits(dateText).split(/[\/.-]/u).map(Number);
+  let day = first, month = second, year = third;
+  if (first > 31) {
+    year = first; month = second; day = third;
+  } else if (second > 12) {
+    month = first; day = second; year = third;
+  }
+  if (year < 100) year += 2000;
+  const [rawHour, minute, secondPart = 0] = normalizeDigits(timeText).split(":").map(Number);
+  let hour = rawHour;
+  if (meridiem) {
+    const marker = String(meridiem).toLowerCase().replace(/\./gu, "");
+    const isPm = marker === "pm" || marker === "م";
+    const isAm = marker === "am" || marker === "ص";
+    if (isPm && hour < 12) hour += 12;
+    if (isAm && hour === 12) hour = 0;
+  }
+  if (!day || !month || year < 2000 || year > 2099 || hour > 23 || minute > 59 || secondPart > 59) return null;
+  const value = Date.UTC(year, month - 1, day, hour, minute, secondPart);
   const check = new Date(value);
-  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 &&
-    check.getUTCDate() === day ? value : null;
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return { timestampMs: value, ambiguousDateOrder: first <= 12 && second <= 12 };
 }
 
 function normalizeEgyptianPhone(value) {
@@ -65,32 +79,38 @@ function parseLine(rawLine, index) {
 
   const match = line.match(TIMESTAMP_PREFIX);
   if (match) {
+    const parsedTimestamp = parseTimestamp(match[1], match[2], match[3]);
     return {
       kind: "message",
       index,
       date: match[1],
-      time: match[2],
-      sender: clean(match[3]),
-      text: clean(match[4]),
-      timestampMs: parseTimestamp(match[1], match[2]),
-      timestampInvalid: parseTimestamp(match[1], match[2]) === null,
+      time: match[2] + (match[3] ? " " + match[3] : ""),
+      sender: clean(match[4]),
+      text: clean(match[5]),
+      timestampMs: parsedTimestamp?.timestampMs ?? null,
+      timestampInvalid: parsedTimestamp === null,
+      timestampAmbiguous: parsedTimestamp?.ambiguousDateOrder === true,
       metadata: true
     };
   }
 
   const timestampOnly = line.match(SIMPLE_TIMESTAMP_PREFIX);
   if (timestampOnly) {
+    const parsedTimestamp = parseTimestamp(timestampOnly[1], timestampOnly[2], timestampOnly[3]);
     return {
       kind: "metadata",
       index,
       date: timestampOnly[1],
       time: timestampOnly[2],
-      text: clean(timestampOnly[3])
+      timestampInvalid: parsedTimestamp === null,
+      timestampAmbiguous: parsedTimestamp?.ambiguousDateOrder === true,
+      text: clean(timestampOnly[4])
     };
   }
 
   return { kind: "plain", index, text: line };
 }
+
 function findLabelValue(text, labels) {
   const alternatives = labels
     .slice()
@@ -165,6 +185,7 @@ function makeOrder(messages, groupIndex) {
       conversationReviewRequired: sourceSenders.length > 1,
       messageCount: messages.length,
       invalidTimestampCount: messages.filter(message => message.timestampInvalid).length,
+      ambiguousTimestampCount: messages.filter(message => message.timestampAmbiguous).length,
       timestamps: messages.filter(message => message.date).map(message => ({
         date: message.date,
         time: message.time
@@ -305,6 +326,9 @@ function makeOrder(messages, groupIndex) {
 
   if (order.metadata.invalidTimestampCount > 0) {
     order.unresolved.push({ field: "timestamp", reason: "invalid_export_timestamp_requires_review" });
+  }
+  if (order.metadata.ambiguousTimestampCount > 0) {
+    order.unresolved.push({ field: "timestamp", reason: "ambiguous_export_date_order_requires_review" });
   }
 
   if (sourceSenders.length > 1) {
