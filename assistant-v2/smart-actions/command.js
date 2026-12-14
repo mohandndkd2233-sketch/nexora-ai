@@ -90,7 +90,9 @@ export function resolveSmartActionCommand(input) {
 
   // Separate an explicitly declared current status from the requested destination.
   const currentMatch = sourceText.match(/(?:الحالة الحالية|حالته الحالية|من حالة)\s*[:：]?\s*([^،,؛;\n]+?)(?=\s+(?:إلى|الى)\s+|$)/i);
-  const destinationText = currentMatch ? sourceText.replace(currentMatch[0], " ") : sourceText;
+  const withoutCurrentFilter = currentMatch ? sourceText.replace(currentMatch[0], " ") : sourceText;
+  const destinationMatch = withoutCurrentFilter.match(/(?:إلى|الى|للحالة الجديدة|بالحالة)\s*(.+)$/i);
+  const destinationText = destinationMatch ? destinationMatch[1] : withoutCurrentFilter;
   const statuses = findStatus(destinationText);
   if (statuses.length !== 1) return rejected(statuses.length ? "ambiguous_target_status" : "missing_target_status",
     statuses.length ? "الأمر يحتوي على أكثر من حالة مستهدفة." : "حدد الحالة الجديدة بوضوح.");
