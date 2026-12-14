@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/assistant-v3-2026-12-13
+      - deploy/nexora-assistant-v2
   pull_request:
     branches:
       - main
