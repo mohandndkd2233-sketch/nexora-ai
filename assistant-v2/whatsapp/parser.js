@@ -164,6 +164,7 @@ function makeOrder(messages, groupIndex) {
       sourceSenders,
       conversationReviewRequired: sourceSenders.length > 1,
       messageCount: messages.length,
+      invalidTimestampCount: messages.filter(message => message.timestampInvalid).length,
       timestamps: messages.filter(message => message.date).map(message => ({
         date: message.date,
         time: message.time
@@ -271,6 +272,10 @@ function makeOrder(messages, groupIndex) {
     order.unresolved.push({ field: "phone", reason: "conflicting_phone_numbers_require_merchant_choice" });
   }
 
+  if (order.metadata.invalidTimestampCount > 0) {
+    order.unresolved.push({ field: "timestamp", reason: "invalid_export_timestamp_requires_review" });
+  }
+
   if (sourceSenders.length > 1) {
     order.unresolved.push({
       field: "conversation",
@@ -329,7 +334,7 @@ export function parseWhatsAppText(input) {
         continue;
       }
       const startsNewOrder = ORDER_START.test(line.text);
-      const lastMessage = current?.messages?.[current.messages.length - 1];
+      const lastMessage = current?.messages?.slice().reverse().find(message => message.timestampMs);
       const gapStartsNewOrder = Boolean(lastMessage?.timestampMs && line.timestampMs &&
         line.timestampMs - lastMessage.timestampMs > TWELVE_HOURS_MS);
       if (startsNewOrder || gapStartsNewOrder) {
