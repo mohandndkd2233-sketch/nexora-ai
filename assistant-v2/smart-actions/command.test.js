@@ -112,3 +112,12 @@ test("rejects cancellation as a standalone Arabic operation", () => {
   assert.equal(result.accepted, false);
   assert.equal(result.reason, "unsupported_mutation");
 });
+
+test("extracts customer name when destination separator is typed as الي", () => {
+  const result = resolveSmartActionCommand("غير حالة فاتورة العميل إختبار نيكسورا الي مدفوعه");
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.recordType, "invoice");
+  assert.equal(result.targetStatus, "paid");
+  assert.equal(result.filters.customerNameExact, "إختبار نيكسورا");
+  assert.equal(result.executionAllowed, false);
+});
