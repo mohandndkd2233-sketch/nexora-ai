@@ -277,7 +277,9 @@ export function parseWhatsAppText(input) {
       if (startsNewOrder) flush();
       if (!current) current = { messages: [] };
       const content = line.text.replace(ORDER_START, "").trim();
-      if (content) current.messages.push({ ...line, text: content });
+      // Preserve sender/timestamp metadata even when the order marker is the
+      // entire message body; otherwise the first export sender disappears.
+      current.messages.push({ ...line, text: content });
       continue;
     }
 
