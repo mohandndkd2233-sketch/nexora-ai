@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { parseWhatsAppText } from "../assistant-v2/whatsapp/parser.js";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
 import { resolveSmartActionCommand } from "../assistant-v2/smart-actions/command.js";
 
@@ -97,4 +98,54 @@ test("Smart Actions extracts customer name when الي separates the target stat
   assert.equal(result.recordType, "invoice");
   assert.equal(result.targetStatus, "paid");
   assert.equal(result.filters.customerNameExact, "إختبار نيكسورا");
+});
+
+
+test("WhatsApp starts a new draft after a 12-hour timestamp gap", () => {
+  const raw = [
+    "[14/12/2026, 09:00] +201011111111: اسم العميل: سارة",
+    "[14/12/2026, 22:30] +201011111111: اسم العميل: سارة"
+  ].join("\\n");
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders.length, 2);
+  assert.equal(result.summary.gapBoundaries, 1);
+});
+
+test("WhatsApp media placeholders are excluded and counted", () => {
+  const raw = [
+    "[14/12/2026, 09:00] +201011111111: <Media omitted>",
+    "[14/12/2026, 09:01] +201011111111: اسم العميل: سارة"
+  ].join("\\n");
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.summary.systemLinesExcluded, 1);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.orders[0].customer.customerName, "سارة");
+});
+
+test("WhatsApp normalizes Arabic digits and validates Egyptian mobile numbers", () => {
+  const raw = "رقم الهاتف: ٠١٠١٢٣٤٥٦٧٨";
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders[0].customer.phone, "01012345678");
+});
+
+test("WhatsApp does not choose between multiple valid phone numbers", () => {
+  const raw = [
+    "رقم الهاتف: 01012345678",
+    "رقم الهاتف: 01112345678"
+  ].join("\\n");
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders[0].customer.phone, null);
+  assert.equal(result.orders[0].conflicts[0].field, "phone");
+  assert.ok(result.orders[0].unresolved.some(item => item.field === "phone"));
+});
+
+test("WhatsApp preserves an explicitly stated unit price with its evidence", () => {
+  const raw = [
+    "المنتج: قميص",
+    "الكمية: 2",
+    "سعر الوحدة: 250"
+  ].join("\\n");
+  const result = parseWhatsAppText(raw);
+  assert.equal(result.orders[0].items[0].unitPrice, 250);
+  assert.equal(result.orders[0].items[0].priceEvidence, "سعر الوحدة: 250");
 });
