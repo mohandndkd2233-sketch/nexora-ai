@@ -388,7 +388,7 @@ export function parseWhatsAppText(input) {
   const segments = groups.map(group => {
     const senders = [...new Set(group.messages.map(message => message.sender).filter(Boolean))];
     return {
-      text: group.messages.map(message => message.text).filter(Boolean).join("\\n"),
+      text: group.messages.map(message => message.text).filter(Boolean).join("\n"),
       senderCount: senders.length,
       messageIndices: group.messages.map(message => message.index)
     };
