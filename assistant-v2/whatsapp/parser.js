@@ -385,10 +385,19 @@ export function parseWhatsAppText(input) {
   }
   flush();
 
+  const segments = groups.map(group => {
+    const senders = [...new Set(group.messages.map(message => message.sender).filter(Boolean))];
+    return {
+      text: group.messages.map(message => message.text).filter(Boolean).join("\\n"),
+      senderCount: senders.length,
+      messageIndices: group.messages.map(message => message.index)
+    };
+  });
   const orders = groups.map((group, index) => makeOrder(group.messages, index));
   return {
     schemaVersion: "nexora.whatsapp.draft.v1",
     mode: "draft_only",
+    segments,
     orders,
     summary: {
       inputLines: lines.length,
