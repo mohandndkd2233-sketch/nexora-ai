@@ -8,7 +8,6 @@ on:
       - "assistant-v3/**"
       - "worker.js"
       - "tests/**"
-      - "assistant-v3/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
   pull_request:
     paths:
@@ -32,5 +31,7 @@ jobs:
         run: node --experimental-default-type=module --test tests/whatsapp-intelligence-v2.test.mjs
       - name: Run Conversation Engine v3 safety tests
         run: node --experimental-default-type=module --test tests/conversation-engine-v3.test.mjs
+      - name: Run Universal Command Registry v1 tests
+        run: node --experimental-default-type=module --test tests/command-registry-v1.test.mjs
       - name: Run Business Brain context contract tests
         run: node --experimental-default-type=module --test tests/business-brain-context.test.mjs
