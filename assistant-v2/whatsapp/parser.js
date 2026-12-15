@@ -366,7 +366,27 @@ export function parseWhatsAppText(input) {
   let gapBoundaries = 0;
 
   function flush() {
-    if (current && current.messages.length) groups.push(current);
+    if (current && current.messages.length) {
+      const senders = [...new Set(current.messages.map(message => message.sender).filter(Boolean))];
+      if (senders.length <= 1) {
+        groups.push(current);
+      } else {
+        // A mixed export is split by its explicit sender labels. Unlabelled
+        // continuation lines stay with the most recent sender; sender labels
+        // remain metadata and are never copied into customer fields.
+        const buckets = new Map();
+        let activeSender = null;
+        for (const message of current.messages) {
+          if (message.sender) activeSender = message.sender;
+          const key = message.sender || activeSender || "__unattributed__";
+          if (!buckets.has(key)) buckets.set(key, { messages: [] });
+          buckets.get(key).messages.push(message);
+        }
+        for (const bucket of buckets.values()) {
+          if (bucket.messages.length) groups.push(bucket);
+        }
+      }
+    }
     current = null;
   }
 
