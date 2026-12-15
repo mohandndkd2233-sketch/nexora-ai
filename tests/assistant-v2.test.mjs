@@ -109,7 +109,7 @@ test("WhatsApp parser exposes isolated AI segments aligned with review drafts", 
     "العنوان: شارع النصر",
     "المنتج: قميص",
     "الكمية: 2"
-  ].join("\\n");
+  ].join("\n");
   const parsed = parseWhatsAppText(raw);
   assert.equal(parsed.segments.length, parsed.orders.length);
   assert.equal(parsed.segments[0].senderCount, 1);
@@ -126,7 +126,7 @@ test("evidence-backed AI extraction enriches only explicit values and remains dr
     "المنتج: قميص",
     "الكمية: 2",
     "اللون: أسود"
-  ].join("\\n");
+  ].join("\n");
   const extraction = {
     segment_has_order: true,
     boundary_uncertain: false,
