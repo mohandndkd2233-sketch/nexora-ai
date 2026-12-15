@@ -289,6 +289,33 @@ export function parseWhatsAppText(input) {
   }
   flush();
 
+  // Split a pasted batch of independent customer conversations only when
+  // sender labels form non-repeating consecutive blocks and each block contains
+  // its own explicit customer name, phone and product. Normal two-person chats
+  // alternate senders, so they remain one conversation.
+  if (groups.length === 1) {
+    const messages = groups[0].messages;
+    const runs = [];
+    for (const message of messages) {
+      const sender = clean(message.sender);
+      const previous = runs[runs.length - 1];
+      if (!previous || previous.sender !== sender) runs.push({ sender, messages: [message] });
+      else previous.messages.push(message);
+    }
+    const runSenders = runs.map(run => run.sender).filter(Boolean);
+    const allSendersUnique = runSenders.length === runs.length && new Set(runSenders).size === runSenders.length;
+    const eachRunIsAnOrder = runs.length >= 2 && runs.every(run => {
+      const text = run.messages.map(message => message.text || "").join("\\n");
+      const hasCustomerName = /(?:اسم\\s*(?:العميل|الزبون)?|الاسم)\\s*[:：=-]?\\s*[^\\n]{2,}/iu.test(text);
+      const hasCustomerPhone = /(?:رقم\\s*(?:العميل|الهاتف|الموبايل)|رقم)\\s*[:：=-]?\\s*0?1[0125][\\d٠-٩۰-۹\\s-]{8,}/u.test(text);
+      const hasProduct = /(?:المنتج|الصنف|اسم المنتج)\\s*[:：=-]\\s*[^\\n]{2,}/iu.test(text);
+      return Boolean(run.sender && hasCustomerName && hasCustomerPhone && hasProduct);
+    });
+    if (allSendersUnique && eachRunIsAnOrder) {
+      groups.splice(0, 1, ...runs.map(run => ({ messages: run.messages })));
+    }
+  }
+
   const orders = groups.map((group, index) => makeOrder(group.messages, index));
   return {
     schemaVersion: "nexora.whatsapp.draft.v1",
