@@ -5,13 +5,16 @@ on:
     paths:
       - "whatsapp-intelligence-v2.js"
       - "conversation-cognitive-engine.js"
+      - "assistant-v3/**"
       - "worker.js"
       - "tests/**"
+      - "assistant-v3/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
   pull_request:
     paths:
       - "whatsapp-intelligence-v2.js"
       - "conversation-cognitive-engine.js"
+      - "assistant-v3/**"
       - "tests/**"
       - ".github/workflows/whatsapp-v2-tests.yml"
 
@@ -27,5 +30,7 @@ jobs:
         run: node --experimental-default-type=module --check worker.js
       - name: Run isolated WhatsApp v2 regression tests
         run: node --experimental-default-type=module --test tests/whatsapp-intelligence-v2.test.mjs
+      - name: Run Conversation Engine v3 safety tests
+        run: node --experimental-default-type=module --test tests/conversation-engine-v3.test.mjs
       - name: Run Business Brain context contract tests
         run: node --experimental-default-type=module --test tests/business-brain-context.test.mjs
