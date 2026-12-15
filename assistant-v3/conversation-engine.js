@@ -269,7 +269,13 @@ export function validateEvidenceEvents(messages, events, classifications) {
       valid.push({ type: "unresolved", messageIndex: index, orderRef: "", reason: String(raw.reason || "غير محدد") });
       continue;
     }
-    if (raw.type === "start_order" && mapped.intent !== "new_order") {
+    const expectedIntent = {
+      start_order: "new_order",
+      add_item: "add_item",
+      set_quantity: "set_quantity",
+      set_field: "update_field"
+    }[raw.type];
+    if (mapped.intent !== expectedIntent) {
       reject("event_intent_mismatch"); continue;
     }
     if (raw.type !== "start_order" && mapped.orderRef !== raw.orderRef) {
@@ -414,7 +420,29 @@ export function buildConversationDraft(input, proposedMap, proposedEvents) {
     coverage.classifications
   );
   const reduced = reduceOrderEvents(eventValidation.valid);
+  const requiredMessages = coverage.classifications.filter(item =>
+    ["new_order", "add_item", "set_quantity", "update_field"].includes(item.intent)
+  );
+  const representedIndexes = new Set(eventValidation.valid.map(event => event.messageIndex));
+  const missingEventIndexes = requiredMessages
+    .filter(item => !representedIndexes.has(item.messageIndex))
+    .map(item => item.messageIndex);
+  if (missingEventIndexes.length) {
+    for (const messageIndex of missingEventIndexes) {
+      reduced.reviewItems.push({
+        messageIndex,
+        reason: "classified_message_has_no_validated_event"
+      });
+    }
+  }
+  const eventCoverage = {
+    requiredMessages: requiredMessages.length,
+    representedMessages: requiredMessages.length - missingEventIndexes.length,
+    missingMessageIndexes: missingEventIndexes,
+    complete: missingEventIndexes.length === 0
+  };
   const blocked = !coverage.coverage.complete ||
+    !eventCoverage.complete ||
     eventValidation.rejected.length > 0 ||
     reduced.reviewItems.length > 0;
   return {
@@ -422,6 +450,7 @@ export function buildConversationDraft(input, proposedMap, proposedEvents) {
     mode: "draft_only",
     source: segmented,
     coverage: coverage.coverage,
+    eventCoverage,
     classifications: coverage.classifications,
     events: eventValidation.valid,
     rejectedEvents: eventValidation.rejected,
