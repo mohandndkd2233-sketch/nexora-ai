@@ -50,7 +50,7 @@ test("unknown quantity remains unknown and the draft cannot be persisted", () =>
   assert.ok(draft.unresolved.some(item => item.field === "quantity"));
 });
 
-test("multiple sender exports require human review and never merge sender labels into customer fields", () => {
+test("mixed sender exports are split into isolated drafts without treating sender labels as customer names", () => {
   const raw = [
     "[12/12/2026, 10:00] +201011111111: اسم العميل: عميل أول",
     "[12/12/2026, 10:01] +201022222222: المنتج: منتج أول",
@@ -58,11 +58,32 @@ test("multiple sender exports require human review and never merge sender labels
   ].join("\n");
 
   const result = reviewWhatsAppConversation(raw);
-  const draft = result.orders[0].draft;
-  assert.equal(draft.metadata.conversationReviewRequired, true);
-  assert.equal(draft.customer.customerName, "عميل أول");
-  assert.deepEqual(draft.metadata.sourceSenders, ["+201011111111", "+201022222222"]);
-  assert.ok(draft.unresolved.some(item => item.field === "conversation"));
+  assert.equal(result.orders.length, 2);
+  const first = result.orders[0].draft;
+  const second = result.orders[1].draft;
+  assert.equal(first.sourceSender, "+201011111111");
+  assert.equal(first.customer.customerName, "عميل أول");
+  assert.deepEqual(first.metadata.sourceSenders, ["+201011111111"]);
+  assert.equal(second.sourceSender, "+201022222222");
+  assert.equal(second.customer.customerName, null);
+  assert.equal(second.items[0].name, "منتج أول");
+  assert.equal(second.items[0].quantity, 1);
+  assert.equal(result.persistenceAllowed, false);
+});
+
+test("two named WhatsApp senders produce separate review drafts and never become customer identities", () => {
+  const raw = [
+    "[15/12/2026, 10:30] أحمد: السلام عليكم، عايز 2 من المنتج اختبار، التوصيل للقاهرة.",
+    "[15/12/2026, 10:32] محمد: وأنا عايز واحدة، بس مش فاكر اسم المنتج بالضبط."
+  ].join("\n");
+  const parsed = parseWhatsAppText(raw);
+  assert.equal(parsed.orders.length, 2);
+  assert.deepEqual(parsed.segments.map(segment => segment.senderCount), [1, 1]);
+  assert.equal(parsed.orders[0].sourceSender, "أحمد");
+  assert.equal(parsed.orders[1].sourceSender, "محمد");
+  assert.equal(parsed.orders[0].customer.customerName, null);
+  assert.equal(parsed.orders[1].customer.customerName, null);
+  assert.equal(parsed.summary.guessedFields, 0);
 });
 
 
