@@ -409,6 +409,33 @@ export function parseWhatsAppText(input) {
   }
   flush();
 
+  // A pasted batch may contain several independent sender conversations in sequence.
+  // Split only when every sender appears in exactly one contiguous run AND every run
+  // independently contains an explicit customer identity and product. Ordinary
+  // two-person chats alternate speakers, so they remain a single conversation.
+  if (groups.length === 1) {
+    const messages = groups[0].messages;
+    const runs = [];
+    for (const message of messages) {
+      const sender = clean(message.sender);
+      const previous = runs[runs.length - 1];
+      if (!previous || previous.sender !== sender) runs.push({ sender, messages: [message] });
+      else previous.messages.push(message);
+    }
+    const runSenders = runs.map(run => run.sender).filter(Boolean);
+    const allSendersUnique = runSenders.length === runs.length && new Set(runSenders).size === runSenders.length;
+    const eachRunIsAnOrder = runs.length >= 2 && runs.every(run => {
+      const text = run.messages.map(message => message.text || "").join("\\n");
+      const hasCustomerName = /(?:اسم\\s*(?:العميل|الزبون)?|الاسم)\\s*[:：=-]?\\s*[^\\n]{2,}/iu.test(text);
+      const hasCustomerPhone = /(?:رقم\\s*(?:العميل|الهاتف|الموبايل)|رقم)\\s*[:：=-]?\\s*0?1[0125][\\d٠-٩۰-۹\\s-]{8,}/u.test(text);
+      const hasProduct = /(?:المنتج|الصنف|اسم المنتج)\\s*[:：=-]\\s*[^\\n]{2,}/iu.test(text);
+      return Boolean(run.sender && hasCustomerName && hasCustomerPhone && hasProduct);
+    });
+    if (allSendersUnique && eachRunIsAnOrder) {
+      groups.splice(0, 1, ...runs.map(run => ({ messages: run.messages })));
+    }
+  }
+
   const segments = groups.map(group => {
     const senders = [...new Set(group.messages.map(message => message.sender).filter(Boolean))];
     return {
