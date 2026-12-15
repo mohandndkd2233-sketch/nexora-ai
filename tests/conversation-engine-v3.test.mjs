@@ -136,3 +136,49 @@ test("reducer never creates an order for a correction with an unknown target", (
   assert.equal(result.orders.length, 0);
   assert.equal(result.reviewItems[0].reason, "target_order_not_found");
 });
+
+test("blocks approval when a classified order message has no validated event", () => {
+  const text = `[15/12/2026, 10:00] محمد - 01011111111:
+عايز 2 اختبار الصورة
+[15/12/2026, 10:01] محمد - 01011111111:
+ضيف واحدة كمان لنفس الطلب`;
+  const draft = buildConversationDraft(text, [
+    { messageIndex: 0, intent: "new_order", orderRef: "o1" },
+    { messageIndex: 1, intent: "add_item", orderRef: "o1" }
+  ], [{
+    type: "start_order",
+    messageIndex: 0,
+    evidence: "عايز 2 اختبار الصورة",
+    item: {
+      name: "اختبار الصورة",
+      nameEvidence: "اختبار الصورة",
+      quantity: 2,
+      quantityEvidence: "2"
+    }
+  }]);
+  assert.equal(draft.eventCoverage.complete, false);
+  assert.deepEqual(draft.eventCoverage.missingMessageIndexes, [1]);
+  assert.equal(draft.canApprove, false);
+});
+
+test("rejects an event whose event type conflicts with the message classification", () => {
+  const messages = segmentConversation(`[15/12/2026, 10:00] محمد - 01011111111:
+عايز 2 اختبار الصورة`).messages;
+  const map = validateMessageCoverage(messages, [
+    { messageIndex: 0, intent: "new_order", orderRef: "o1" }
+  ]);
+  const result = validateEvidenceEvents(messages, [{
+    type: "add_item",
+    messageIndex: 0,
+    orderRef: "o1",
+    evidence: messages[0].text,
+    item: {
+      name: "اختبار الصورة",
+      nameEvidence: "اختبار الصورة",
+      quantity: 2,
+      quantityEvidence: "2"
+    }
+  }], map.classifications);
+  assert.equal(result.valid.length, 0);
+  assert.equal(result.rejected[0].reason, "event_intent_mismatch");
+});
