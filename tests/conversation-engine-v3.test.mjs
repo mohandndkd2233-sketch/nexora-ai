@@ -54,13 +54,17 @@ test("does not bind a correction to the last order or to a sender", () => {
 
 test("rejects sender phone when proposed as customer phone", () => {
   const messages = segmentConversation(`[15/12/2026, 10:00] محمد - 01011111111:
+طلب جديد
+[15/12/2026, 10:01] محمد - 01011111111:
 اسم العميل محمد، رقم العميل 01011111111`).messages;
   const map = validateMessageCoverage(messages, [
-    { messageIndex: 0, intent: "new_order", orderRef: "o1" }
+    { messageIndex: 0, intent: "new_order", orderRef: "o1" },
+    { messageIndex: 1, intent: "update_field", orderRef: "o1" }
   ]);
   const result = validateEvidenceEvents(messages, [{
     type: "set_field",
-    messageIndex: 0,
+    messageIndex: 1,
+    orderRef: "o1",
     field: "customerPhone",
     value: "01011111111",
     valueEvidence: "01011111111",
