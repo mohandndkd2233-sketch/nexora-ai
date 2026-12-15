@@ -2,6 +2,7 @@ import { reviewWhatsAppConversation } from "./integration/index.js";
 import { parseWhatsAppText } from "./whatsapp/parser.js";
 import { extractWhatsAppSegments } from "./whatsapp/ai-extractor.js";
 import { resolveSmartActionCommand } from "./smart-actions/command.js";
+import { planUniversalCommand } from "../assistant-v3/command-planner.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const FIREBASE_WEB_API_KEY = "AIzaSyAe930cuMaFr2MgDpKTcr8-aSjNWz18zSo";
@@ -107,7 +108,7 @@ export default {
       });
     }
     if (request.method !== "POST") return send(request, env, { ok: false, error: "method_not_allowed" }, 405);
-    if (!["/api/whatsapp/review", "/api/smart-actions/resolve"].includes(url.pathname)) {
+    if (!["/api/whatsapp/review", "/api/smart-actions/resolve", "/api/commands/plan"].includes(url.pathname)) {
       return send(request, env, { ok: false, error: "not_found" }, 404);
     }
 
@@ -134,6 +135,13 @@ export default {
       if (typeof body.commandText !== "string" || body.commandText.length > 4000)
         return send(request, env, { ok: false, error: "command_text_required_or_too_large" }, 400);
       return send(request, env, { ...resolveSmartActionCommand(body.commandText), authenticatedUid: auth.uid });
+    }
+
+    if (url.pathname === "/api/commands/plan") {
+      if (typeof body.commandText !== "string" || body.commandText.length > 4000)
+        return send(request, env, { ok: false, error: "command_text_required_or_too_large" }, 400);
+      const plan = await planUniversalCommand(env, body.commandText);
+      return send(request, env, { ...plan, authenticatedUid: auth.uid });
     }
   }
 };
