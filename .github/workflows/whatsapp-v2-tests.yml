@@ -1,3 +1,4 @@
+# Isolated V3 safety coverage is deliberately run beside the V2 regression suite.
 name: WhatsApp Intelligence v2 tests
 
 on:
