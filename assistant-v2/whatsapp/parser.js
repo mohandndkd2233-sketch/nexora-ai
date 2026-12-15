@@ -305,7 +305,7 @@ export function parseWhatsAppText(input) {
     const runSenders = runs.map(run => run.sender).filter(Boolean);
     const allSendersUnique = runSenders.length === runs.length && new Set(runSenders).size === runSenders.length;
     const eachRunIsAnOrder = runs.length >= 2 && runs.every(run => {
-      const text = run.messages.map(message => message.text || "").join("\\n");
+      const text = run.messages.map(message => message.text || "").join("\n");
       const hasCustomerName = /(?:اسم\\s*(?:العميل|الزبون)?|الاسم)\\s*[:：=-]?\\s*[^\\n]{2,}/iu.test(text);
       const hasCustomerPhone = /(?:رقم\\s*(?:العميل|الهاتف|الموبايل)|رقم)\\s*[:：=-]?\\s*0?1[0125][\\d٠-٩۰-۹\\s-]{8,}/u.test(text);
       const hasProduct = /(?:المنتج|الصنف|اسم المنتج)\\s*[:：=-]\\s*[^\\n]{2,}/iu.test(text);
@@ -317,10 +317,22 @@ export function parseWhatsAppText(input) {
   }
 
   const orders = groups.map((group, index) => makeOrder(group.messages, index));
+  // Keep AI extraction inputs aligned one-to-one with deterministic draft groups.
+  // Only message bodies are sent; export sender labels and timestamps stay metadata.
+  const segments = groups.map(group => {
+    const messages = group.messages || [];
+    const senders = [...new Set(messages.map(message => clean(message.sender)).filter(Boolean))];
+    return {
+      text: messages.map(message => String(message.text || "")).filter(Boolean).join("\n"),
+      senderCount: senders.length,
+      sourceSenders: senders
+    };
+  });
   return {
     schemaVersion: "nexora.whatsapp.draft.v1",
     mode: "draft_only",
     orders,
+    segments,
     summary: {
       inputLines: lines.length,
       senderGroups: groups.length,
