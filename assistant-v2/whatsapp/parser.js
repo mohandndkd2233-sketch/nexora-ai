@@ -317,10 +317,22 @@ export function parseWhatsAppText(input) {
   }
 
   const orders = groups.map((group, index) => makeOrder(group.messages, index));
+  // Keep AI extraction inputs aligned one-to-one with deterministic draft groups.
+  // Only message bodies are sent; export sender labels and timestamps stay metadata.
+  const segments = groups.map(group => {
+    const messages = group.messages || [];
+    const senders = [...new Set(messages.map(message => clean(message.sender)).filter(Boolean))];
+    return {
+      text: messages.map(message => String(message.text || "")).filter(Boolean).join("\\n"),
+      senderCount: senders.length,
+      sourceSenders: senders
+    };
+  });
   return {
     schemaVersion: "nexora.whatsapp.draft.v1",
     mode: "draft_only",
     orders,
+    segments,
     summary: {
       inputLines: lines.length,
       senderGroups: groups.length,
