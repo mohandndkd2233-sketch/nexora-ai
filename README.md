@@ -32,4 +32,6 @@ NEXORA AI is an Arabic-first, responsive web operating system for Egyptian merch
 - [TASKS.md](TASKS.md) — live completion checklist.
 - [SESSION_HANDOFF.md](SESSION_HANDOFF.md) — exact next resume point.
 
+**Recovery deployment:** The isolated `nexora-ai-engine-test` Worker uses `worker.js` via `wrangler.jsonc`, with `AI` and `STORE_API` bindings. This branch is the dedicated recovery/test target; do not deploy it over production until verified.
+
 **Important:** Older documents describing NEXORA AI as an initial skeleton are obsolete. Always use MASTER_PLAN.md as the source of truth.
