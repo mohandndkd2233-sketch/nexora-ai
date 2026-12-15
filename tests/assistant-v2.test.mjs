@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewWhatsAppConversation } from "../assistant-v2/integration/index.js";
+import { parseWhatsAppText } from "../assistant-v2/whatsapp/parser.js";
 import { resolveSmartActionCommand } from "../assistant-v2/smart-actions/command.js";
 
 test("WhatsApp export sender metadata is not treated as customer identity", () => { // regression: order marker line keeps sender
@@ -97,4 +98,57 @@ test("Smart Actions extracts customer name when الي separates the target stat
   assert.equal(result.recordType, "invoice");
   assert.equal(result.targetStatus, "paid");
   assert.equal(result.filters.customerNameExact, "إختبار نيكسورا");
+});
+
+test("WhatsApp parser exposes isolated AI segments aligned with review drafts", () => {
+  const raw = [
+    "[12/12/2026, 10:00] +201011111111: طلب جديد",
+    "اسم العميل: سارة",
+    "رقم الهاتف: 01012345678",
+    "المحافظة: القاهرة",
+    "العنوان: شارع النصر",
+    "المنتج: قميص",
+    "الكمية: 2"
+  ].join("\\n");
+  const parsed = parseWhatsAppText(raw);
+  assert.equal(parsed.segments.length, parsed.orders.length);
+  assert.equal(parsed.segments[0].senderCount, 1);
+  assert.equal(parsed.segments[0].text.includes("+201011111111"), false);
+  assert.match(parsed.segments[0].text, /اسم العميل: سارة/);
+});
+
+test("evidence-backed AI extraction enriches only explicit values and remains draft-only", () => {
+  const raw = [
+    "اسم العميل: سارة",
+    "رقم الهاتف: 01012345678",
+    "المحافظة: القاهرة",
+    "العنوان: شارع النصر",
+    "المنتج: قميص",
+    "الكمية: 2",
+    "اللون: أسود"
+  ].join("\\n");
+  const extraction = {
+    segment_has_order: true,
+    boundary_uncertain: false,
+    customer: {
+      customerName: { value: "سارة", evidence: "اسم العميل: سارة" },
+      phone: { value: "01012345678", evidence: "رقم الهاتف: 01012345678" },
+      governorate: { value: "القاهرة", evidence: "المحافظة: القاهرة" },
+      address: { value: "شارع النصر", evidence: "العنوان: شارع النصر" }
+    },
+    items: [{
+      productText: { value: "قميص", evidence: "المنتج: قميص" },
+      quantity: { value: 2, evidence: "الكمية: 2" },
+      color: { value: "أسود", evidence: "اللون: أسود" }
+    }],
+    shipping: null, discount: null, notes: null
+  };
+  const result = reviewWhatsAppConversation(raw, {}, [extraction], { provider: "workers_ai", attempted: 1, succeeded: 1 });
+  const draft = result.orders[0].draft;
+  assert.equal(draft.customer.customerName, "سارة");
+  assert.equal(draft.items[0].name, "قميص");
+  assert.equal(draft.items[0].quantity, 2);
+  assert.equal(draft.items[0].color, "أسود");
+  assert.equal(draft.items[0].catalogMatch, null);
+  assert.equal(result.persistenceAllowed, false);
 });
