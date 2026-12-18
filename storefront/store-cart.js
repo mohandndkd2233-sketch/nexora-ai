@@ -99,7 +99,15 @@
 
     function getStoreSlug() {
         const match = window.location.pathname.match(/\/store\/([^/]+)/);
-        return match ? decodeURIComponent(match[1]) : "";
+        if (!match) return "";
+
+        try {
+            const slug = decodeURIComponent(match[1]);
+            return /^[a-z0-9-]{3,40}$/.test(slug) ? slug : "";
+        } catch (_) {
+            // A malformed percent-encoding in the URL must not crash cart startup.
+            return "";
+        }
     }
 
     function getProductId(product) {
