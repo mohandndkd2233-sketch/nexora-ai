@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { planAssistantCommand, normalizeArabic } from "../assistant-v3/index.js";
+
+test("normalizes common Arabic spelling variants", () => {
+  assert.equal(normalizeArabic("إمســــح الفاتورة!!!"), "امسح الفاتورة");
+});
+
+test("recognizes conversational read command for orders", () => {
+  const result = planAssistantCommand("بص وريني كل الطلبات");
+  assert.equal(result.ok, true);
+  assert.equal(result.action, "read");
+  assert.equal(result.section, "orders");
+  assert.deepEqual(result.filter, {scope:"all"});
+});
+
+test("recognizes invoice status update without destructive confirmation", () => {
+  const result = planAssistantCommand("غير حالة الفاتورة إلى مدفوعة");
+  assert.equal(result.ok, true);
+  assert.equal(result.section, "invoices");
+  assert.equal(result.status, "paid");
+  assert.equal(result.requiresConfirmation, false);
+  assert.equal(result.execution, "eligible_for_authenticated_store_api");
+});
+
+test("marks deletion as confirmation-required", () => {
+  const result = planAssistantCommand("امسح الفاتورة");
+  assert.equal(result.ok, true);
+  assert.equal(result.requiresConfirmation, true);
+});
+
+test("asks naturally when section is missing", () => {
+  const result = planAssistantCommand("ضيف");
+  assert.equal(result.ok, false);
+  assert.equal(result.state, "clarification");
+});
+
+test("does not infer a target ID or execute writes", () => {
+  const result = planAssistantCommand("غير حالة الفاتورة إلى مدفوعة");
+  assert.equal(result.recordId, undefined);
+  assert.notEqual(result.execution, "executed");
+});
