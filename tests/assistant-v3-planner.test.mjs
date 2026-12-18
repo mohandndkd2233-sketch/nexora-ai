@@ -37,6 +37,7 @@ test("asks naturally when section is missing", () => {
 
 test("does not infer a target ID or execute writes", () => {
   const result = planAssistantCommand("غير حالة الفاتورة إلى مدفوعة");
+  assert.equal(result.ok, false);
+  assert.equal(result.state, "clarification");
   assert.equal(result.recordId, undefined);
-  assert.notEqual(result.execution, "executed");
 });
