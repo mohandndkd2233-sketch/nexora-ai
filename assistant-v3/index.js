@@ -1,6 +1,6 @@
-import verbs from "./lexicon/verbs.json" assert { type: "json" };
-import sections from "./lexicon/sections.json" assert { type: "json" };
-import patterns from "./lexicon/patterns.json" assert { type: "json" };
+import verbs from "./lexicon/verbs.json" with { type: "json" };
+import sections from "./lexicon/sections.json" with { type: "json" };
+import patterns from "./lexicon/patterns.json" with { type: "json" };
 
 const allEntries = (obj) => Object.entries(obj).flatMap(([key, values]) => values.map(value => ({ key, value })));
 const verbEntries = allEntries(verbs);
@@ -18,7 +18,7 @@ function findEntry(text, entries) {
   const normalized = normalizeArabic(text);
   return entries.filter(({value}) => {
     const term = normalizeArabic(value);
-    return new RegExp(`(^|\\s)${term.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}(?=\\s|$)`).test(normalized);
+    return (` ${normalized} `).includes(` ${term} `);
   }).sort((a,b) => normalizeArabic(b.value).length - normalizeArabic(a.value).length)[0] || null;
 }
 
