@@ -67,6 +67,9 @@ export function planAssistantCommand(input = "") {
     reply: destructive ? "تمام، فهمت المطلوب. قبل الحذف لازم نحدد السجل ونتأكد منك." : "تمام، فهمت قصدك. هجهز الإجراء بعد ما أتأكد من السجل والصلاحيات."
   };
   if (verb.key === "update" && section.key === "invoices" && status && !destructive) {
+    if (!targetIsExplicit) {
+      return { ok:false, state:"clarification", detectedVerb:verb.key, section:section.key, status, reply:"حاضر. الفاتورة المقصودة رقم كام؟ أو تقصد كل الفواتير؟" };
+    }
     plan.execution = "eligible_for_authenticated_store_api";
     plan.requiresConfirmation = false;
   }
