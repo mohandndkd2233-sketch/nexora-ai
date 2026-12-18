@@ -15,7 +15,7 @@ test("recognizes conversational read command for orders", () => {
 });
 
 test("recognizes invoice status update without destructive confirmation", () => {
-  const result = planAssistantCommand("غير حالة الفاتورة إلى مدفوعة");
+  const result = planAssistantCommand("غير حالة الفاتورة رقم INV-123 إلى مدفوعة");
   assert.equal(result.ok, true);
   assert.equal(result.section, "invoices");
   assert.equal(result.status, "paid");
