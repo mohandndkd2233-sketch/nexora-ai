@@ -10,6 +10,8 @@
     const API_URL =
         "https://nexora-store-api.am9227862.workers.dev";
 
+    const MAX_ITEM_QUANTITY = 999;
+
     const GOVERNORATES = [
         "القاهرة", "الجيزة", "الإسكندرية", "القليوبية",
         "الشرقية", "الدقهلية", "الغربية", "المنوفية",
@@ -212,6 +214,10 @@
         const existing = state.items.find(item => getProductId(item.product) === id && item.color === selectedColor && item.size === selectedSize);
 
         if (existing) {
+            if (existing.quantity >= MAX_ITEM_QUANTITY) {
+                alert("الحد الأقصى للمنتج الواحد هو 999 قطعة.");
+                return;
+            }
             existing.quantity += 1;
         } else {
             state.items.push({ product: product, quantity: 1, color: selectedColor, size: selectedSize });
@@ -226,7 +232,15 @@
 
         if (!item) return;
 
-        item.quantity += Number(amount);
+        const nextQuantity = item.quantity + Number(amount);
+
+        if (!Number.isInteger(nextQuantity)) return;
+        if (nextQuantity > MAX_ITEM_QUANTITY) {
+            alert("الحد الأقصى للمنتج الواحد هو 999 قطعة.");
+            return;
+        }
+
+        item.quantity = nextQuantity;
 
         if (item.quantity <= 0) {
             state.items = state.items.filter(entry => getCartItemKey(entry) !== String(productId));
