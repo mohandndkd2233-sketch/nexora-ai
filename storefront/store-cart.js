@@ -742,10 +742,53 @@
         const button = document.getElementById("nxSubmitOrder");
 
         state.submitting = true;
-        button.disabled = true;
-        button.textContent = "جارٍ إرسال الطلب...";
+        if (button) {
+            button.disabled = true;
+            button.textContent = "جارٍ إرسال الطلب...";
+        }
+
+        const pendingRequestStorageKey =
+            `AIONARCH_ORDER_REQUEST_${slug}`;
 
         try {
+            // Reuse the same ID when the exact same order is retried.
+            // Store only an order fingerprint and opaque ID, never customer details.
+            const fingerprintBytes = await crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(JSON.stringify(payload))
+            );
+            const fingerprint = Array.from(new Uint8Array(fingerprintBytes))
+                .map(byte => byte.toString(16).padStart(2, "0"))
+                .join("");
+
+            let pendingRequest = null;
+            try {
+                pendingRequest = JSON.parse(
+                    localStorage.getItem(pendingRequestStorageKey) || "null"
+                );
+            } catch (_) {
+                pendingRequest = null;
+            }
+
+            const requestId =
+                pendingRequest &&
+                pendingRequest.fingerprint === fingerprint &&
+                /^[A-Za-z0-9_-]{20,80}$/.test(pendingRequest.requestId || "")
+                    ? pendingRequest.requestId
+                    : (crypto.randomUUID
+                        ? crypto.randomUUID()
+                        : "nx" + Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+            payload.requestId = requestId;
+            try {
+                localStorage.setItem(
+                    pendingRequestStorageKey,
+                    JSON.stringify({ fingerprint, requestId })
+                );
+            } catch (_) {
+                // Storage may be unavailable in private browsing.
+            }
+
             const response = await fetch(
                 `${API_URL}/store/${encodeURIComponent(slug)}/orders`,
                 {
@@ -764,6 +807,10 @@
                     result.error || result.message || "تعذر إرسال الطلب"
                 );
             }
+
+            try {
+                localStorage.removeItem(pendingRequestStorageKey);
+            } catch (_) {}
 
             state.items = [];
             render();
