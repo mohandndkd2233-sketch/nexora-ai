@@ -41,3 +41,20 @@ test("does not infer a target ID or execute writes", () => {
   assert.equal(result.state, "clarification");
   assert.equal(result.recordId, undefined);
 });
+
+test("parses an order status command scoped to customer and governorate", () => {
+  const result = planAssistantCommand("غير حالة الطلبات للعميل محمد في محافظة القاهرة إلى قيد التنفيذ");
+  assert.equal(result.ok, true);
+  assert.equal(result.section, "orders");
+  assert.equal(result.status, "processing");
+  assert.equal(result.customerName, "محمد");
+  assert.equal(result.governorate, "القاهرة");
+  assert.equal(result.execution, "eligible_for_authenticated_store_api");
+});
+
+test("requires a clear scope before bulk status changes", () => {
+  const result = planAssistantCommand("غير حالة كل الفواتير إلى مدفوعة");
+  assert.equal(result.ok, true);
+  assert.equal(result.filter.scope, "all");
+  assert.equal(result.execution, "eligible_for_authenticated_store_api");
+});
