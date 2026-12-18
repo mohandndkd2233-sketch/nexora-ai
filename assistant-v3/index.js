@@ -55,8 +55,9 @@ export function planAssistantCommand(input = "") {
   }
 
   const destructive = verb.key === "delete" || (verb.key === "update" && /الغاء|إلغاء|حذف/.test(normalized));
-  const idMatch = original.match(/\\b(?:NX[-_])?[A-Z0-9]{3,}(?:[-_][A-Z0-9]{3,})*\\b/i) || original.match(/(?:رقم|كود)\\s*([A-Za-z0-9-]{3,})/i);
-  const recordId = idMatch ? (idMatch[1] || idMatch[0]) : null;
+  const numberTail = original.split(/رقم|كود/i)[1];
+  const idToken = numberTail ? numberTail.trim().split(/\s+/)[0] : original.split(/\s+/).find(token => /^NX[-_][A-Z0-9-]+$/i.test(token));
+  const recordId = idToken ? idToken.replace(/[،,؛;.!؟?]+$/g, "") : null;
   const targetIsExplicit = Boolean(recordId) || /كل|جميع|الكل/.test(normalized);
   const actionMap = {delete:"delete",create:"create",update:"update",read:"read",send:"send",close:"close",open:"open",move:"update"};
   const plan = {
