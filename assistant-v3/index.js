@@ -55,10 +55,13 @@ export function planAssistantCommand(input = "") {
   }
 
   const destructive = verb.key === "delete" || (verb.key === "update" && /الغاء|إلغاء|حذف/.test(normalized));
+  const idMatch = original.match(/\\b(?:NX[-_])?[A-Z0-9]{3,}(?:[-_][A-Z0-9]{3,})*\\b/i) || original.match(/(?:رقم|كود)\\s*([A-Za-z0-9-]{3,})/i);
+  const recordId = idMatch ? (idMatch[1] || idMatch[0]) : null;
+  const targetIsExplicit = Boolean(recordId) || /كل|جميع|الكل/.test(normalized);
   const actionMap = {delete:"delete",create:"create",update:"update",read:"read",send:"send",close:"close",open:"open",move:"update"};
   const plan = {
     ok:true, state:"planned", action:actionMap[verb.key], section:section.key,
-    status, filter, originalText:original,
+    status, filter, recordId, originalText:original,
     requiresConfirmation:destructive,
     execution:"none",
     reply: destructive ? "تمام، فهمت المطلوب. قبل الحذف لازم نحدد السجل ونتأكد منك." : "تمام، فهمت قصدك. هجهز الإجراء بعد ما أتأكد من السجل والصلاحيات."
