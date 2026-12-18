@@ -1,0 +1,1 @@
+{"name":"aionarch-assistant-v3","private":true,"type":"module","scripts":{"test":"node --test tests/assistant-v3-planner.test.mjs"}}
