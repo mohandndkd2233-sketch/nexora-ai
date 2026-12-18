@@ -35,7 +35,8 @@
             address: "",
             note: ""
         },
-        submitting: false
+        submitting: false,
+        pendingOrderRequest: null
     };
 
     const money = value =>
@@ -761,13 +762,14 @@
                 .map(byte => byte.toString(16).padStart(2, "0"))
                 .join("");
 
-            let pendingRequest = null;
+            let pendingRequest = state.pendingOrderRequest;
             try {
-                pendingRequest = JSON.parse(
+                const storedRequest = JSON.parse(
                     localStorage.getItem(pendingRequestStorageKey) || "null"
                 );
+                if (storedRequest) pendingRequest = storedRequest;
             } catch (_) {
-                pendingRequest = null;
+                // Keep the in-memory request ID when browser storage is blocked.
             }
 
             const requestId =
@@ -780,13 +782,14 @@
                         : "nx" + Date.now().toString(36) + Math.random().toString(36).slice(2));
 
             payload.requestId = requestId;
+            state.pendingOrderRequest = { fingerprint, requestId };
             try {
                 localStorage.setItem(
                     pendingRequestStorageKey,
-                    JSON.stringify({ fingerprint, requestId })
+                    JSON.stringify(state.pendingOrderRequest)
                 );
             } catch (_) {
-                // Storage may be unavailable in private browsing.
+                // The in-memory ID still protects retries during this page session.
             }
 
             const response = await fetch(
@@ -811,6 +814,7 @@
             try {
                 localStorage.removeItem(pendingRequestStorageKey);
             } catch (_) {}
+            state.pendingOrderRequest = null;
 
             state.items = [];
             render();
